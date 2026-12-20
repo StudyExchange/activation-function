@@ -1,0 +1,42 @@
+{
+    // Use IntelliSense to learn about possible attributes.
+    // Hover to view descriptions of existing attributes.
+    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Python Debugger: Current File",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${file}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "resnet34 ReLU",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${file}",
+            "console": "integratedTerminal",
+            "args": [
+                "--base_model=resnet34",
+                "--activation_fun=Sigmoid6",
+            ]
+        },
+        {
+            "name": "vgg16 ELU CIFAR10",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${file}",
+            "console": "integratedTerminal",
+            "justMyCode": true,
+            "args": [
+                "--base_model=vgg16",
+                "--activation_fun=ELU",
+                "--dataset=CIFAR100",
+                "--batch_size=4",
+                "--epochs=2",
+                "--device=cuda:0"
+            ]
+        }
+    ]
+}
