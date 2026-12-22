@@ -12,7 +12,7 @@
             "console": "integratedTerminal"
         },
         {
-            "name": "resnet34 ReLU",
+            "name": "resnet34 Sigmoid6",
             "type": "debugpy",
             "request": "launch",
             "program": "${file}",
@@ -23,7 +23,7 @@
             ]
         },
         {
-            "name": "vgg16 ELU CIFAR10",
+            "name": "vgg16 ELU CIFAR100",
             "type": "debugpy",
             "request": "launch",
             "program": "${file}",

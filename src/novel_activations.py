@@ -1,9 +1,14 @@
-"""Novel activation functions explored in this project.
+"""Activation functions explored and adopted in this project.
 
-Design directions (see docs/new-activation-research.md for derivations):
-  * high-dimensional / vector-valued activations (GroupSort, orthogonal mixing)
-  * statistical priors (sparse-coding shrinkage, mixture of activations)
-  * neuroscience prior (divisive normalization across channels)
+Final adopted activation: DNLW-PReLU+ (class ``DNLWBetaPReLUSkip``) --
+global divisive normalization over beta-sharpened SiLU plus a learnable
+PReLU skip.  See README.md and docs/new-activation-research.md.
+
+Layout:
+  * sections 1-12: high-dimensional / prior-driven exploratory candidates
+  * sections 13-14: v1 DNLW-SiLU+ (DNLWPlusReLU) and its controls/ablations
+  * sections 15-18: v2 candidates (PReLU skip / beta sharpness); final model
+    is DNLWBetaPReLUSkip in section 17, v1.5 is DNLWPlusPReLUSkip05 in section 16
 
 All modules operate on NCHW tensors (channel dim = 1) and can be dropped
 into standard CNN blocks in place of ReLU.
@@ -966,7 +971,7 @@ def make_activation(name: str, num_channels: int | None = None) -> nn.Module:
         return PriorGLU("gumbel")
     if key == "whtsilu":
         return OrthoMixActivation("silu", group_size=8)
-    if key == "cnSilu".lower():
+    if key == "cnsilu":
         return ChannelNormSiLU(num_channels)
     if key == "sphericalsilu":
         return SphericalSiLU(num_channels)
@@ -994,7 +999,7 @@ def make_activation(name: str, num_channels: int | None = None) -> nn.Module:
         return DNLWActivation(num_channels, kind="gumbel")
     if key == "dnlwressilu":
         return DNLWResSiLU(num_channels)
-    if key == "dnlwplusrelu":
+    if key in ("dnlwplusrelu", "dnlw-silu+"):
         return DNLWPlusReLU(num_channels)
     if key == "siluplusrelu":
         return SiLUPlusReLU(num_channels)
@@ -1026,7 +1031,7 @@ def make_activation(name: str, num_channels: int | None = None) -> nn.Module:
         return DNMishPlusPReLUSkip(num_channels)
     if key == "dnpreluresidual":
         return DNPReLUResidual(num_channels)
-    if key == "dnlwpluspreluskip05":
+    if key in ("dnlwpluspreluskip05", "dnlwprelu", "dnlw-prelu"):
         return DNLWPlusPReLUSkip05(num_channels)
     if key == "dnlwpluspreluskip075":
         return DNLWPlusPReLUSkip075(num_channels)
@@ -1034,7 +1039,7 @@ def make_activation(name: str, num_channels: int | None = None) -> nn.Module:
         return DNLWPlusPReLUSkip10(num_channels)
     if key == "dnlwplussplitskip":
         return DNLWPlusSplitSkip(num_channels)
-    if key == "dnlwbetapreluskip":
+    if key in ("dnlwbetapreluskip", "dnlwpreluplus", "dnlw-prelu+"):
         return DNLWBetaPReLUSkip(num_channels)
     if key == "dnmixbasepreluskip":
         return DNMixBasePReLUSkip(num_channels)

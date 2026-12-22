@@ -3,6 +3,8 @@
 Datasets: CIFAR10, CIFAR100, Flowers102, Food101 (ResNet-34 from scratch).
 Controlled variables: same backbone, same data/splits/preprocessing,
 same optimizer/schedule/epochs/batch size, only the activation changes.
+Default optimistic path: AdamW (CLI value "adam", kept for legacy command
+lines), cosine LR, weight decay 5e-4, AMP fp16, 3 seeds 42/43/44.
 """
 
 from __future__ import annotations
@@ -143,12 +145,13 @@ def prepare_train_batch(x_u8, idx, resolution, device):
         mask = ((yy - cy[:, None, None]).abs() < 8) & ((xx - cx[:, None, None]).abs() < 8)
         return xb.masked_fill(mask[:, None], 0.0)
     else:
-        # cache images are 136x136; random 128 crop (9x9 positions)
+        # caches leave an 8-pixel margin: 136->128 (Flowers102), 72->64 (Food101).
+        # Both cases have 9x9 possible random-crop positions.
         xb = x_u8[idx].to(device, non_blocking=True).float().div_(255.0)
         b = xb.shape[0]
         top = torch.randint(0, 9, (b,), device=device)
         left = torch.randint(0, 9, (b,), device=device)
-        off = resolution  # 128
+        off = resolution  # 128 for Flowers102, 64 for Food101
         ar = torch.arange(off, device=device)
         rows = top[:, None] + ar[None, :]
         cols = left[:, None] + ar[None, :]
@@ -280,7 +283,7 @@ def run_one(dataset, act_name, seed, args):
     criterion = nn.CrossEntropyLoss()
     if args.optimizer == "sgd":
         optimizer = torch.optim.SGD(model.parameters(), lr=lr, momentum=0.9, weight_decay=args.weight_decay)
-    else:
+    else:  # CLI value "adam" maps to AdamW (matches the documented protocol)
         optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=args.weight_decay)
     if args.scheduler == "cosine":
         scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
@@ -353,7 +356,7 @@ def run_one(dataset, act_name, seed, args):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--datasets", type=str, default="CIFAR10")
-    p.add_argument("--activations", type=str, default="relu,silu,DNLWSiLU")
+    p.add_argument("--activations", type=str, default="relu,silu,DNLWBetaPReLUSkip")
     p.add_argument("--seeds", type=str, default="42")
     p.add_argument("--epochs", type=int, default=None)
     p.add_argument("--batch_size", type=int, default=None)

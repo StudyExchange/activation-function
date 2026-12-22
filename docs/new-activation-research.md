@@ -135,9 +135,9 @@ $$
 
 ### 4.3 分析
 
-- **v1→v1.5（ReLU 跳连 → PReLU 跳连）**：四数据集全部提升（+0.12 / +0.65 / +0.59 / +0.93pp，平均 +0.57pp），说明可学习的负半轴斜率在短程训练与细粒度任务上都有帮助。
+- **v1→v1.5（ReLU 跳连 → PReLU 跳连）**：四数据集全部提升（+0.11 / +0.64 / +0.59 / +0.93pp，平均 +0.57pp），说明可学习的负半轴斜率在短程训练与细粒度任务上都有帮助。
 - **v1.5→v2（加入可学习 β 锐度）**：平均 +0.10pp；CIFAR10 +0.29pp、Flowers102 +0.18pp，但 CIFAR100 -0.05pp、Food101 -0.04pp，属于小幅且不均匀的收益，因此把该改进定位为局部增益而非普适提升。
-- **相对现有基线的领先**：CIFAR100 最大（+1.66pp vs PReLU、+2.07pp vs Mish），Flowers102 次之（+3.32pp vs Mish）；Food101 几乎与 Mish 持平（+0.05pp），CIFAR10 小幅领先 GELU（+0.37pp）。
+- **相对现有基线的领先**：Flowers102 领先最大（+3.32pp vs Mish），CIFAR100 次之（+1.66pp vs PReLU、+2.07pp vs Mish）；CIFAR10 小幅领先 GELU（+0.37pp），Food101 几乎与 Mish 持平（+0.05pp）。
 - **机制**：v1 的消融（表 5）表明 E5–E7 与参考差异 ≤0.45pp、E8 组内归一化明显更差（-2.29pp），有效机制是**全局通道 L2 除法归一化 + 跳连**，可学习 $w,\gamma,\alpha$ 贡献有限；v1.5/v2 进一步说明**跳连的负半轴可学习性（PReLU）是 v1→v2 的主要增益来源**，而 β 锐度贡献较小。
 
 ## 5. 讨论与局限
@@ -147,7 +147,7 @@ $$
 - 参数与计算代价：+38,080 参数（+0.179%）、训练耗时约 2.3–3.0 倍；部署时需权衡。
 - 消融完整性：v1→v1.5→v2 有 3-seed 版本对照，但 E5–E8 只在 v1 上做了 seed42 单 seed；v2 上 $\gamma,w,\alpha,\beta,s$ 的逐项 3-seed 消融、与 LayerNorm/GroupNorm 的冗余性分析、学到的参数分布可视化尚未完成。
 - 运行波动：GPU 训练存在轻微 run-to-run 波动；旧版 CIFAR10 seed42 重跑 ReLU/SiLU/DNLW-SiLU 得到 84.30 / 83.61 / 85.00，与原记录 83.94 / 84.39 / 84.32 差 0.36–0.78pp（`src/novel_results/rerun_check_cifar10_s42.jsonl`），因此以 3-seed 均值±标准差为准，不解读单点 <1pp 差异。
-- 探索阶段还测试过 DN-Mish、DN-GELU、Mish/GELU 跳连、MoA、SplitSkip、Mixture base 等候选，均未在 3-seed 全数据集上超过最终方案，实现保留在 `src/novel_activations.py`。
+- 探索阶段还测试过 DN-Mish、DN-GELU、Mish/GELU 跳连、MoA、SplitSkip、Mixture base 等候选，仅在 seed42 或部分数据集上筛选、未进入 3-seed 四数据集正式对照，实现保留在 `src/novel_activations.py`。
 
 ## 6. 复现
 
@@ -162,7 +162,7 @@ $$
   --datasets CIFAR10,CIFAR100,Flowers102,Food101 \
   --activations relu,silu,gelu,mish,prelu --seeds 42,43,44 --tag baselines
 
-# v1 / v1.5 / 消融复现命令见 docs/missing-experiments.md §4
+# v1 / v1.5 / 消融复现命令见 docs/missing-experiments.md §5
 ```
 
 - 激活实现：`src/novel_activations.py`（`DNLWBetaPReLUSkip` 最终版、`DNLWPlusPReLUSkip05`、`DNLWPlusReLU` 及实验候选）

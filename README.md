@@ -25,7 +25,7 @@
 **结论**
 
 - **4/4 数据集均值均为第一**：相对各数据集最强现有基线，CIFAR10 **+0.37pp**（vs GELU 84.80）、CIFAR100 **+1.66pp**（vs PReLU 55.46）、Flowers102 **+3.32pp**（vs Mish 54.61）、Food101 **+0.05pp**（vs Mish 51.08）。
-- **四数据集平均 62.84%**：高于现有基线最好成绩 Mish 61.31%（+1.52pp）、PReLU 61.23%（+1.61pp）、GELU 60.72%（+2.12pp）、ReLU 60.36%（+2.48pp）、SiLU 59.42%（+3.42pp）；相对上一版 DNLW-SiLU+ 62.17% 提升 **+0.67pp**，且 4 个数据集全部提升（+0.40 / +0.59 / +0.78 / +0.90pp）。
+- **四数据集平均 62.84%**：高于现有基线最好成绩 Mish 61.31%（+1.52pp）、PReLU 61.23%（+1.61pp）、GELU 60.72%（+2.12pp）、ReLU 60.36%（+2.48pp）、SiLU 59.42%（+3.42pp）；相对上一版 DNLW-SiLU+ 62.17% 提升 **+0.67pp**，且 4 个数据集全部提升（+0.40 / +0.59 / +0.78 / +0.89pp）。
 - **如实说明**：Food101 上相对 Mish 仅 **+0.05pp**（51.13 vs 51.08，在标准差 0.20/0.23 内），只能算持平略优；CIFAR10 的 +0.37pp 明确但幅度中等；优势最大的是 CIFAR100 与 Flowers102。
 - 参数仅增加 38,080（+0.179%，每激活模块 5C）；训练耗时约为 ReLU 的 2.3–2.6 倍、SiLU 的 2.5–3.0 倍。
 - 边界：结论限于 ResNet-34、上述 4 个数据集与当前中短程训练设置（未做 100+ epoch、ImageNet/更多骨干与学习率搜索），不宣称全面 SOTA。
@@ -47,7 +47,7 @@ $$
 - 第一项是“带可学习锐度 $\beta$ 的 SiLU + 可学习侧抑制权重的全局通道除法归一化”；第二项是可学习 PReLU 跳连（含可学习负斜率 $s_i$，替代上一版固定 ReLU 跳连），用于在细粒度/短程训练任务上保留并调节通道幅值。
 - 从上一版 DNLW-SiLU+ 到本版的演进：
   1. **v1 DNLW-SiLU+**：固定 SiLU + 可学习 ReLU 跳连，平均 62.17%；
-  2. **v1.5 DNLW-PReLU（令 $\beta\equiv1$）**：把 ReLU 跳连换成可学习 PReLU 跳连（$s$ 初值 0.5），平均 62.74%（4/4 数据集提升：+0.12 / +0.65 / +0.59 / +0.93pp）；
+  2. **v1.5 DNLW-PReLU（令 $\beta\equiv1$）**：把 ReLU 跳连换成可学习 PReLU 跳连（$s$ 初值 0.5），平均 62.74%（4/4 数据集提升：+0.11 / +0.64 / +0.59 / +0.93pp）；
   3. **v2 DNLW-PReLU+（最终）**：再加入可学习 SiLU 锐度 $\beta$，平均 62.84%；$\beta$ 主要带来 CIFAR10 +0.29pp、Flowers102 +0.18pp，而 CIFAR100 / Food101 为 -0.05 / -0.04pp（在波动范围内）。
 - 代码命名：最终方案 `DNLWBetaPReLUSkip`，v1.5 为 `DNLWPlusPReLUSkip05`，v1 为 `DNLWPlusReLU`，均在 `src/novel_activations.py`；整网参数（CIFAR10 配置）21,289,802 → 21,327,882。
 
@@ -65,7 +65,7 @@ $$
 | DNLW-PReLU（v1.5，$\beta\equiv1$，3 seeds） | 84.89 | **57.17** | 57.74 | **51.16** | 62.74 | PReLU 跳连，$s$ 初值 0.5 |
 | **DNLW-PReLU+（v2 最终，3 seeds）** | **85.18** | 57.11 | **57.93** | 51.13 | **62.84** | 加入可学习 $\beta$ |
 
-> E5–E8（固定 $\gamma$、固定 $\alpha$、L1 分母、组内 8 通道归一化）为 seed42 单 seed 快速消融，详见 `docs/missing-experiments.md`；E2（仅 SiLU + ReLU 跳连、无归一化）、E3（GELU/Mish 基线）、E9（PReLU）等也在其中。v1.5 在 CIFAR100 / Food101 上略高于 v2（+0.06 / +0.03pp），说明 $\beta$ 并非全数据集普适增益。
+> E5–E8（固定 $\gamma$、固定 $\alpha$、L1 分母、组内 8 通道归一化）为 seed42 单 seed 快速消融，详见 `docs/missing-experiments.md`；E2（仅 SiLU + ReLU 跳连、无归一化）、E3（GELU/Mish 基线）、E9（PReLU）等也在其中。v1.5 在 CIFAR100 / Food101 上略高于 v2（+0.05 / +0.04pp），说明 $\beta$ 并非全数据集普适增益。
 
 **机制结论**：v1 的消融表明主要收益来自**全局通道 L2 除法归一化 + 跳连**，可学习 $w,\gamma,\alpha$ 的独立增益有限；v2 的进一步实验表明，把 ReLU 跳连升级为可学习 PReLU 跳连（负斜率）能稳定带来全数据集提升，而可学习 $\beta$ 锐度只带来小幅局部增益。Food101 上相对最强基线 Mish 的优势仅 +0.05pp，需在更长训练/更多 seeds 下复核。
 
@@ -105,9 +105,10 @@ $$
 | `docs/new-activation-research.md` | 最终研究报告：方法、v1→v2 演进、协议、结果、机制分析与局限 |
 | `docs/missing-experiments.md` | 对照组与消融实验清单、结果与结论（v1 完整 + v2 版本对照） |
 | `docs/activation-functions.md` | 当前使用的激活函数清单与对应结果 |
-| `docs/activation-function-survey.md` | 行业激活函数调研（50 项：名称 / 公式 / 论文出处） |
+| `docs/activation-function-survey.md` | 行业激活函数调研（49 项：名称 / 公式 / 论文出处） |
 | `src/novel_activations.py` | 激活函数实现（`DNLWBetaPReLUSkip` 最终版、旧版及全部对照/消融变体） |
 | `src/multidataset_bench.py` | 四数据集统一基准（ResNet-34 + 本地数据管线 + GPU 增强） |
+| `src/activation_bench.py` | 早期单数据集筛选基准（CIFAR10 5-epoch/batch8，历史留存的对照参考） |
 | `src/prepare_datasets.py` | Flowers102 / Food101 图像缓存预处理 |
 | `src/novel_results/multi4ds_summary.csv` | 全部最终实验汇总（15 个激活函数/变体，含逐 seed 值，60 行） |
 | `src/novel_results/final_runs.jsonl` | 全部被文档引用的 run 原始记录（148 条） |
@@ -118,6 +119,7 @@ $$
 ## 7. 环境与复现
 
 Python 3.13 + PyTorch 2.10.0+cu126（RTX 4090 D，24GB），不依赖 torchvision；预处理需要 Pillow 与 SciPy。
+`scripts/gpu_run.sh` 通过 Docker 挂载本机 WorkBuddy Python 环境并访问 NVIDIA GPU；在其他机器运行时需按实际 Python / GPU 环境调整该脚本。
 
 ```bash
 # 1) 生成 Flowers102 / Food101 缓存（首次需解码约 10 万张图片，通常数分钟）
@@ -133,7 +135,7 @@ Python 3.13 + PyTorch 2.10.0+cu126（RTX 4090 D，24GB），不依赖 torchvisio
   --datasets CIFAR10,CIFAR100,Flowers102,Food101 \
   --activations relu,silu,gelu,mish,prelu --seeds 42,43,44 --tag baselines
 
-# 4) 旧版/消融命令见 docs/missing-experiments.md §4
+# 4) 旧版/消融命令见 docs/missing-experiments.md §5
 ```
 
 - 单 run 耗时（RTX 4090 D，全 148 个 run 实测范围）：CIFAR10/100 约 82–216s，Flowers102 约 41–133s，Food101 约 66–187s，取决于激活函数。

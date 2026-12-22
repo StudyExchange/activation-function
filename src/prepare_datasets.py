@@ -7,8 +7,6 @@ Food101 at 72x72 (for 64 crops); each leaves an 8-pixel crop margin.
 
 from __future__ import annotations
 
-import json
-import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -61,7 +59,7 @@ def build_flowers():
     trn = setid["trnid"].ravel().astype(np.int64) - 1
     val = setid["valid"].ravel().astype(np.int64) - 1
     tst = setid["tstid"].ravel().astype(np.int64) - 1
-    ids = np.arange(len(labels))
+    # official split: train+val (2,040) used for training, test (6,149) for evaluation
     train_ids = np.concatenate([trn, val])
     test_ids = tst
     paths_tr = [str(root / "jpg" / f"image_{i+1:05d}.jpg") for i in train_ids]

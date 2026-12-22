@@ -1,6 +1,6 @@
 # 激活函数调研清单（名称 · 公式 · 论文出处）
 
-> 范围说明：覆盖当前主流深度学习框架内置、经典神经网络文献、近十年代表性新激活函数，以及大模型/视觉/隐式神经表示中常用的激活函数；按类别整理，共 50 余项。项目实际采用的激活函数见文末第七节及 [`activation-functions.md`](activation-functions.md)、[`new-activation-research.md`](new-activation-research.md)、[`missing-experiments.md`](missing-experiments.md)。公式中 $\sigma(x)=\frac{1}{1+e^{-x}}$，$\Phi(x)$ 为标准正态分布 CDF，$\mathrm{ReLU6}(x)=\min(\max(0,x),6)$。少数无原始论文的工程近似在出处中如实标明。
+> 范围说明：覆盖当前主流深度学习框架内置、经典神经网络文献、近十年代表性新激活函数，以及大模型/视觉/隐式神经表示中常用的激活函数；按类别整理，共 49 项。项目实际采用的激活函数见文末第七节及 [`activation-functions.md`](activation-functions.md)、[`new-activation-research.md`](new-activation-research.md)、[`missing-experiments.md`](missing-experiments.md)。公式中 $\sigma(x)=\frac{1}{1+e^{-x}}$，$\Phi(x)$ 为标准正态分布 CDF，$\mathrm{ReLU6}(x)=\min(\max(0,x),6)$。少数无原始论文的工程近似在出处中如实标明。
 
 ## 一、基础与经典激活函数
 
