@@ -75,4 +75,6 @@ log/*
 *.rar
 *.xlsx
 *.csv
+# 实验结果汇总表（README 引用的逐 seed 明细），需要入库
+!novel_results/*.csv
 *.out
