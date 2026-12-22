@@ -167,5 +167,5 @@ $$
 
 - 激活实现：`src/novel_activations.py`（`DNLWBetaPReLUSkip` 最终版、`DNLWPlusPReLUSkip05`、`DNLWPlusReLU` 及实验候选）
 - 四数据集基准：`src/multidataset_bench.py`；数据缓存：`src/prepare_datasets.py`
-- 最终汇总：`src/novel_results/multi4ds_summary.csv`（15 个变体、60 行）；逐 run 记录：`src/novel_results/final_runs.jsonl`（148 条）
+- 最终汇总：`src/novel_results/multi4ds_summary.csv`（15 个变体、60 条记录）；逐 run 记录：`src/novel_results/final_runs.jsonl`（148 条）
 - 复现性抽查：`src/novel_results/rerun_check_cifar10_s42.jsonl`

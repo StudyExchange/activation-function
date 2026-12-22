@@ -275,7 +275,8 @@ def run_one(dataset, act_name, seed, args):
 
     setup_seed(seed)
     tr_x, tr_y, te_x, te_y, num_classes, resolution = DATASET_LOADERS[dataset](device)
-    # ensure images live on GPU for speed except Food101 (CPU cache)
+    # Food101 keeps its large training cache on CPU (batches moved on the fly);
+    # its test cache fits on GPU. Other datasets already live on device.
     if dataset == "Food101":
         te_x = te_x.to(device)
     model = ResNet34(num_classes=num_classes, act_name=act_name).to(device)

@@ -101,7 +101,7 @@ v2 的两步改动均在完全相同的四数据集协议下做了 3-seed 复验
 # 其余 seed42 消融：DNLWPlusNoGamma,DNLWPlusFixAlpha,DNLWPlusL1,DNLWPlusGroup
 ```
 
-- 最终汇总：`src/novel_results/multi4ds_summary.csv`（15 个变体、60 行）
+- 最终汇总：`src/novel_results/multi4ds_summary.csv`（15 个变体、60 条记录）
 - 逐 run 原始记录：`src/novel_results/final_runs.jsonl`（148 条）
 
 ## 6. 后续扩展（不属于本轮对照）

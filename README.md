@@ -111,7 +111,7 @@ $$
 | `src/multidataset_bench.py` | 四数据集统一基准（ResNet-34 + 本地数据管线 + GPU 增强） |
 | `src/activation_bench.py` | 早期单数据集筛选基准（CIFAR10 5-epoch/batch8，历史留存的对照参考） |
 | `src/prepare_datasets.py` | Flowers102 / Food101 图像缓存预处理 |
-| `src/novel_results/multi4ds_summary.csv` | 全部最终实验汇总（15 个激活函数/变体，含逐 seed 值，60 行） |
+| `src/novel_results/multi4ds_summary.csv` | 全部最终实验汇总（15 个激活函数/变体，含逐 seed 值，60 条记录） |
 | `src/novel_results/final_runs.jsonl` | 全部被文档引用的 run 原始记录（148 条） |
 | `src/novel_results/rerun_check_cifar10_s42.jsonl` | 复现性抽查：CIFAR10 seed42 重跑 3 个 run |
 | `scripts/gpu_run.sh` | 本机 GPU 容器运行封装 |

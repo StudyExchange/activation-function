@@ -335,7 +335,7 @@ class DNGroupSiLU(nn.Module):
 class DNLWActivation(nn.Module):
     """Divisive normalization with learnable lateral pool weights.
 
-    f_i(x) = gamma_i * phi(x_i) / sqrt(eps + mean_j softplus(w_j) * phi(x_j)^2)
+    f_i(x) = gamma_i * phi(x_i) / sqrt(eps + (1/C) * sum_j softplus(w_j) * phi(x_j)^2)
     """
 
     def __init__(self, num_channels: int, kind: str = "silu", eps: float = 1e-5):
