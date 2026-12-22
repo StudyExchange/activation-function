@@ -30,7 +30,7 @@
 | ReLU | $f(x)=\max(0,x)$ | Nair & Hinton, *Rectified Linear Units Improve Restricted Boltzmann Machines*, ICML, 2010；Glorot, Bordes & Bengio, *Deep Sparse Rectifier Neural Networks*, AISTATS, 2011 |
 | ReLU6 | $f(x)=\min(\max(0,x),6)$ | Howard et al., *MobileNets: Efficient Convolutional Neural Networks for Mobile Vision Applications*, 2017, arXiv:1704.04861 |
 | Leaky ReLU | $f(x)=\max(\alpha x,x)$，$\alpha$ 为小常数（常取 0.01） | Maas, Hannun & Ng, *Rectifier Nonlinearities Improve Neural Network Acoustic Models*, ICML, 2013 |
-| PReLU | $f(x)=\max(\alpha x,x)$，$\alpha$ 为可学习参数 | He, Zhang, Ren & Sun, *Delving Deep into Rectifiers: Surpassing Human-Level Performance on ImageNet Classification*, ICCV, 2015, arXiv:1502.01852 |
+| PReLU | $f(x)=\max(0,x)+\alpha\min(0,x)$，$\alpha$ 为每通道可学习参数 | He, Zhang, Ren & Sun, *Delving Deep into Rectifiers: Surpassing Human-Level Performance on ImageNet Classification*, ICCV, 2015, arXiv:1502.01852 |
 | RReLU | $f(x)=\max(\alpha x,x)$，训练时 $\alpha\sim U(l,u)$ 随机采样，测试时取 $\frac{l+u}{2}$ | Xu, Wang, Chen & Li, *Empirical Evaluation of Rectified Activations in Convolutional Network*, 2015, arXiv:1505.00853 |
 | CReLU | $f(x)=\left[\mathrm{ReLU}(x),\ \mathrm{ReLU}(-x)\right]$（拼接） | Shang, Lu, Bai & Li, *Understanding and Improving Convolutional Neural Networks via Concatenated Rectified Linear Units*, ICML, 2016, arXiv:1603.05201 |
 | ELU | $f(x)=\begin{cases}x,&x>0\\ \alpha(e^{x}-1),&x\le 0\end{cases}$ | Clevert, Unterthiner & Hochreiter, *Fast and Accurate Deep Network Learning by Exponential Linear Units (ELUs)*, ICLR, 2016, arXiv:1511.07289 |

@@ -140,8 +140,9 @@ class DivisiveNormActivation(nn.Module):
 
 # ---------------------------------------------------------------------------
 # 4. Adaptive Soft-Shrinkage (ASS)
-#    Proximal operator of an L1 prior with learnable per-channel thresholds:
-#    f_c(x) = sign(x) * max(|x| - lambda_c, 0), lambda_c = softplus(raw_c).
+#    Proximal operator of an L1 prior with learnable per-channel thresholds
+#    and biases: f_c(x) = sign(x) * max(|x| - lambda_c, 0) + beta_c,
+#    lambda_c = softplus(raw_c).
 # ---------------------------------------------------------------------------
 class AdaptiveShrinkage(nn.Module):
     def __init__(self, num_channels: int, init_lambda: float = 0.05):
@@ -640,7 +641,7 @@ class DNLWMixSkip(nn.Module):
 
 
 # ---------------------------------------------------------------------------
-# 16. Round-3: PReLU-skip family and PReLU-normalised residual variants
+# 16. Round-3: PReLU-skip initializations/combinations and PReLU-normalised residuals
 # ---------------------------------------------------------------------------
 class DNLWPlusPReLUMishSkip(nn.Module):
     """DNLW-SiLU + learnable PReLU skip + learnable Mish skip."""

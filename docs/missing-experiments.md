@@ -63,7 +63,7 @@ v2 的两步改动均在完全相同的四数据集协议下做了 3-seed 复验
 | v1.5：DNLW-PReLU（$\beta\equiv1$，E10） | 84.89 | **57.17** | 57.74 | **51.16** | 62.74 | +0.11 / +0.64 / +0.59 / +0.93，平均 +0.57 |
 | **v2：DNLW-PReLU+（E11，最终）** | **85.18** | 57.11 | **57.93** | 51.13 | **62.84** | +0.29 / -0.05 / +0.18 / -0.04，平均 +0.10 |
 
-说明：在 v2 定稿前的单 seed 筛选中还比较过负斜率初值 0.25/0.75/1.0（0.75、1.0 明显退化）、DN-Mish、DN-GELU、Mish/GELU 跳连、MoA、SplitSkip、Mixture base 等候选，最终保留 v2 结构；这些探索未全部纳入 3-seed 正式对照，相关实现保留在 `src/novel_activations.py`。
+说明：在 v2 定稿前的单 seed 筛选中还比较过其他负斜率初值、DN-Mish、DN-GELU、Mish/GELU 跳连、MoA、SplitSkip、Mixture base 等候选，最终保留 v2 结构；这些探索未全部纳入 3-seed 正式对照，相关实现保留在 `src/novel_activations.py`。E10/E11 为 §3 的 v2 版本对照编号。
 
 ## 4. 结论（对照实验说明了什么）
 

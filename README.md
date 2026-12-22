@@ -43,7 +43,7 @@ $$
 f_i(x)=\gamma_i\,\frac{\phi_i(x)}{d(x)}+\alpha_i\Big(\max(0,x_i)+s_i\min(0,x_i)\Big)
 $$
 
-- 初始化：$\beta=w=\gamma=\alpha=1$，PReLU 负斜率 $s=0.5$（初值 0.5 在筛选中明显优于 0.25/0.75/1.0），$\epsilon=10^{-5}$。
+- 初始化：$\beta=w=\gamma=\alpha=1$，PReLU 负斜率 $s=0.5$（seed42 小范围筛选后选择该初值，并完成 3-seed 四数据集正式实验），$\epsilon=10^{-5}$。
 - 第一项是“带可学习锐度 $\beta$ 的 SiLU + 可学习侧抑制权重的全局通道除法归一化”；第二项是可学习 PReLU 跳连（含可学习负斜率 $s_i$，替代上一版固定 ReLU 跳连），用于在细粒度/短程训练任务上保留并调节通道幅值。
 - 从上一版 DNLW-SiLU+ 到本版的演进：
   1. **v1 DNLW-SiLU+**：固定 SiLU + 可学习 ReLU 跳连，平均 62.17%；
@@ -95,6 +95,7 @@ $$
 - 新激活带按通道参数（需要 `num_channels`），尚未接入旧脚本 `src/main_dataset_model.py` 的 `get_activation_fun()`；当前通过 `src/multidataset_bench.py` 使用。
 - `src/` 下早期探索脚本与 notebook 仅作历史留存，不参与本文档结论。
 - **运行波动抽查**：用当前代码重跑 CIFAR10 seed42 的 ReLU/SiLU/DNLW-SiLU 得到 84.30 / 83.61 / 85.00，与原记录 83.94 / 84.39 / 84.32 相差 0.36–0.78pp（见 `src/novel_results/rerun_check_cifar10_s42.jsonl`）；GPU 训练存在轻微 run-to-run 波动，因此结论以 3-seed 均值 ± 标准差为准，不解读单点 <1pp 的差异。
+- **数据注记**：`src/novel_results/final_runs.jsonl` 中 CIFAR10 seed42 的 ReLU / SiLU / DNLW-SiLU（旧版）3 条记录，其 per-epoch `history` 在早期结果合并时被 pilot 记录覆盖，已置空并加 `history_note`；它们的 `best_acc / final_acc / secs` 已与原始运行日志核对一致。
 
 ## 6. 文档与文件
 

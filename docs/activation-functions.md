@@ -14,14 +14,15 @@
 | Mish | $f(x)=x\tanh(\ln(1+e^x))$ | Misra, *Mish: A Self Regularized Non-Monotonic Neural Activation Function*, 2019, arXiv:1908.08681 | `make_activation("mish")` |
 | PReLU（参数对照） | $f(x)=\max(0,x)+\alpha_i\min(0,x)$，$\alpha_i$ 每通道可学习 | He et al., *Delving Deep into Rectifiers*, ICCV 2015, arXiv:1502.01852 | `make_activation("prelu")`（`nn.PReLU(C)`） |
 | **DNLW-PReLU+**（最终方案） | $f_i(x)=\gamma_i\dfrac{\phi_i(x)}{d(x)}+\alpha_i\big(\max(0,x_i)+s_i\min(0,x_i)\big)$；$\phi_i(x)=x_i\sigma(\beta_i x_i)$，$d(x)=\sqrt{\epsilon+\frac1C\sum_j w_j\phi_j(x)^2}$，$w_j=\operatorname{softplus}(\tilde w_j)$ | 本项目（2026-12）；全局通道除法归一化 + 可学习 β 锐度 SiLU + 可学习 PReLU 跳连 | `DNLWBetaPReLUSkip` |
-| DNLW-PReLU（v1.5，消融） | 上式令 $\beta\equiv1$ | 本项目消融（v1→v2 中间版） | `DNLWPlusPReLUSkip05` |
-| **DNLW-SiLU+**（上一版 v1） | $f_i(x)=\gamma_i\dfrac{\mathrm{SiLU}(x_i)}{d(x)}+\alpha_i\mathrm{ReLU}(x_i)$，$d$ 同上 | 本项目（2026-12 上一版）；固定 SiLU + 可学习 ReLU 跳连 | `DNLWPlusReLU` |
-| 仅 ReLU 跳连对照 | $f_i=\gamma_i\mathrm{SiLU}(x_i)+\alpha_i\mathrm{ReLU}(x_i)$ | 本项目对照（无归一化） | `SiLUPlusReLU` |
-| 固定池权重对照 | 上式 $w\equiv1$ | 本项目消融 | `DNPlusReLU` |
+| DNLW-PReLU（v1.5，消融） | 最终方案中令 $\beta\equiv1$（即 $\phi=\mathrm{SiLU}$），其余同最终方案 | 本项目消融（v1→v2 中间版） | `DNLWPlusPReLUSkip05` |
+| **DNLW-SiLU+**（上一版 v1） | $f_i(x)=\gamma_i\dfrac{\mathrm{SiLU}(x_i)}{\sqrt{\epsilon+\frac1C\sum_j w_j\mathrm{SiLU}(x_j)^2}}+\alpha_i\mathrm{ReLU}(x_i)$ | 本项目（2026-12 上一版）；固定 SiLU + 可学习 ReLU 跳连 | `DNLWPlusReLU` |
+| 纯 DNLW-SiLU（E1 消融，无跳连） | $f_i(x)=\gamma_i\dfrac{\mathrm{SiLU}(x_i)}{\sqrt{\epsilon+\frac1C\sum_j w_j\mathrm{SiLU}(x_j)^2}}$ | 本项目消融 | `DNLWSiLU` |
+| 仅 ReLU 跳连对照（E2） | $f_i=\gamma_i\mathrm{SiLU}(x_i)+\alpha_i\mathrm{ReLU}(x_i)$ | 本项目对照（无归一化） | `SiLUPlusReLU` |
+| 固定池权重对照（E4） | 上一版 DNLW-SiLU+ 中令 $w_j\equiv1$：$d=\sqrt{\epsilon+\frac1C\sum_j\mathrm{SiLU}(x_j)^2}$ | 本项目消融 | `DNPlusReLU` |
 | 固定 $\gamma$ / 固定 $\alpha$ 消融 | 分别令 $\gamma\equiv1$ / $\alpha\equiv1$ | 本项目消融 | `DNLWPlusNoGamma` / `DNLWPlusFixAlpha` |
 | L1 分母 / 组内 8 通道归一化消融 | $d=\frac1C\sum_j w_j\lvert\mathrm{SiLU}(x_j)\rvert+\epsilon$；或在 $g=8$ 通道组内归一化 | 本项目消融 | `DNLWPlusL1` / `DNLWPlusGroup` |
 
-记号：$x\in\mathbb{R}^{C}$ 为同一空间位置的通道向量，$\sigma$ 为 Sigmoid，$\Phi$ 为标准正态 CDF，$\beta,\tilde w,\gamma,\alpha,s\in\mathbb{R}^{C}$ 为每个激活模块独立可学习参数；初始化 $\beta=w=\gamma=\alpha=1$、$s=0.5$，$\epsilon=10^{-5}$。
+记号：$x\in\mathbb{R}^{C}$ 为同一空间位置的通道向量，$\sigma$ 为 Sigmoid，$\Phi$ 为标准正态 CDF；最终方案中 $\beta,\tilde w,\gamma,\alpha,s\in\mathbb{R}^{C}$ 为每激活模块独立可学习参数，初始化 $\beta=w=\gamma=\alpha=1$、$s=0.5$，$\epsilon=10^{-5}$；v1.5 为 $\beta\equiv1$，v1 为 $\beta\equiv1,s\equiv0$。
 
 ## 2. 对应结果
 

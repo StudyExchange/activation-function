@@ -49,7 +49,7 @@ f_i(x)=\gamma_i\,\frac{\phi_i(x)}{d(x)}+\alpha_i\Big(\max(0,x_i)+s_i\min(0,x_i)\
 $$
 
 - $\beta,\tilde w,\gamma,\alpha,s\in\mathbb{R}^{C}$ 为每个激活模块独立可学习参数；初始化 $\beta=w=\gamma=\alpha=1$，$s=0.5$，$\epsilon=10^{-5}$。
-- 当 $\beta\equiv1$ 时退化为 **v1.5 DNLW-PReLU**；再把 $s\equiv0$ 即 ReLU 跳连、$\beta\equiv1$ 时为 **v1 DNLW-SiLU+**。
+- 当 $\beta\equiv1$ 时退化为 **v1.5 DNLW-PReLU**；在 $\beta\equiv1$ 的基础上再令 $s\equiv0$（跳连退化为 ReLU）即 **v1 DNLW-SiLU+**。
 - 整网参数（CIFAR10 配置）：基线 21,289,802 → v1 21,312,650（+22,848，+3C）→ v1.5 21,320,266（+30,464，+4C）→ v2 21,327,882（+38,080，+5C，+0.179%）。
 - 代码命名：最终方案 `DNLWBetaPReLUSkip`，v1.5 为 `DNLWPlusPReLUSkip05`，v1 为 `DNLWPlusReLU`，均位于 `src/novel_activations.py`。
 

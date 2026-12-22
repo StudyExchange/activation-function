@@ -3,8 +3,8 @@
 Datasets: CIFAR10, CIFAR100, Flowers102, Food101 (ResNet-34 from scratch).
 Controlled variables: same backbone, same data/splits/preprocessing,
 same optimizer/schedule/epochs/batch size, only the activation changes.
-Default optimistic path: AdamW (CLI value "adam", kept for legacy command
-lines), cosine LR, weight decay 5e-4, AMP fp16, 3 seeds 42/43/44.
+Default optimization setting: AdamW (CLI value "adam", kept for legacy
+command lines), cosine LR, weight decay 5e-4, AMP fp16, seeds 42/43/44.
 """
 
 from __future__ import annotations
