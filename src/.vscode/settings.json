@@ -8,11 +8,11 @@
         "editor.formatOnSaveMode": "file",
         "editor.formatOnSave": true,
         "editor.defaultFormatter": "ms-python.black-formatter",
-        "editor.wordWrap": "off",
+        "editor.wordWrap": "off"
     },
     "python.languageServer": "Pylance",
     "black-formatter.args": [
         "--line-length",
-        "200",
+        "200"
     ]
 }

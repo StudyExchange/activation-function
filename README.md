@@ -111,6 +111,9 @@ $$
 | `src/multidataset_bench.py` | 四数据集统一基准（ResNet-34 + 本地数据管线 + GPU 增强） |
 | `src/activation_bench.py` | 早期单数据集筛选基准（CIFAR10 5-epoch/batch8，历史留存的对照参考） |
 | `src/prepare_datasets.py` | Flowers102 / Food101 图像缓存预处理 |
+| `src/main_dataset_model.py`、`src/dataset_model.py`、`src/cifar100_VGG16*.py`、`src/mnist_Conv2d_1*.py`、`src/modified_resnet/`、`src/demo_*.py`、`src/torchsummary.py` | 2024 早期实验/工具脚本（历史留存，不参与本文档结论） |
+| `src/*.ipynb` | 早期激活函数设计与微分曲线推导 notebook（历史留存） |
+| `src/.vscode/launch.json`、`settings.json` | 本地 VS Code 调试配置 |
 | `src/novel_results/multi4ds_summary.csv` | 全部最终实验汇总（15 个激活函数/变体，含逐 seed 值，60 条记录） |
 | `src/novel_results/final_runs.jsonl` | 全部被文档引用的 run 原始记录（148 条） |
 | `src/novel_results/rerun_check_cifar10_s42.jsonl` | 复现性抽查：CIFAR10 seed42 重跑 3 个 run |

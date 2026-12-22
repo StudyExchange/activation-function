@@ -15,7 +15,7 @@
             "name": "resnet34 Sigmoid6",
             "type": "debugpy",
             "request": "launch",
-            "program": "${file}",
+            "program": "${workspaceFolder}/src/main_dataset_model.py",
             "console": "integratedTerminal",
             "args": [
                 "--base_model=resnet34",
@@ -26,7 +26,7 @@
             "name": "vgg16 ELU CIFAR100",
             "type": "debugpy",
             "request": "launch",
-            "program": "${file}",
+            "program": "${workspaceFolder}/src/main_dataset_model.py",
             "console": "integratedTerminal",
             "justMyCode": true,
             "args": [
