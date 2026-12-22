@@ -1,72 +1,109 @@
-# 补充对照组与消融实验清单（2026-12）
+# 补充对照组与消融实验（v1 完整，v2 版本对照）
 
-本文档记录针对主结果 **DNLW-SiLU+**（四数据集 3-seed 受控实验）的缺失对照组与消融实验，按顺序补全并回填结果。统一协议与主实验完全一致：
+本文档记录针对主结果 **DNLW-SiLU+（v1）** 缺失的对照组与消融实验（E1–E9，已完成），以及新版 **DNLW-PReLU+（v2）** 相对 v1 的两步改进对照（v1.5、v2，均 3 seeds）。
 
-- ResNet-34 从零训练；相同数据划分、输入分辨率、增强（RandomCrop + Flip + ImageNet Normalize + Cutout(1,16)）、AdamW lr=1e-3 + cosine、wd=5e-4、AMP fp16。
-- 数据集与预设：CIFAR10（30 epoch，batch128，32px）、CIFAR100（30 epoch，batch128，32px）、Flowers102（50 epoch，batch32，128px）、Food101（15 epoch，batch256，64px）。
-- 主实验基线（3 seeds 均值）：ReLU 四数据集平均 60.36%、SiLU 59.42%、DNLW-SiLU+ 62.17%；seed42 主表数值：CIFAR10 84.60 / CIFAR100 56.30 / Flowers102 55.90 / Food101 49.95。
+统一协议：ResNet-34 从零训练；相同数据划分/分辨率/增强（RandomCrop + Flip + ImageNet Normalize + Cutout(1,16)）、AdamW lr=1e-3 + cosine、wd=5e-4、AMP fp16。数据集预设：CIFAR10（30ep，bs128，32px）、CIFAR100（30ep，bs128，32px）、Flowers102（50ep，bs32，128px）、Food101（15ep，bs256，64px）。
 
-## 1. 本轮补全的实验
+## 1. v1（DNLW-SiLU+）实验清单与完成状态
 
-| 编号 | 实验 | 代码名 / 对照关系 | 目的（隔离变量） | 数据集 | seeds | 状态 |
-|---|---|---|---|---|---|---|
-| E1 | 纯 DNLW-SiLU 补齐 seeds 43/44 | `DNLWSiLU`（$\alpha\equiv0$），与 DNLW-SiLU+ 比 | 量化可学习 ReLU 跳连的贡献，补齐 3-seed 统计 | 4 个 | 43,44（seed42 已有） | 待运行 |
-| E2 | 仅 ReLU 跳连对照（无归一化） | `SiLUPlusReLU`：$\gamma_i\mathrm{SiLU}(x_i)+\alpha_i\mathrm{ReLU}(x_i)$ | 排除“提升只是加了一条 ReLU 分支/多 2C 参数” | 4 个 | 42,43,44 | 待运行 |
-| E3 | 现有强基线 GELU、Mish | `GELU`、`Mish`，与 ReLU/SiLU 同协议 | 补齐主流激活函数基线，避免只和 SiLU 比 | 4 个 | 42,43,44 | 待运行 |
-| E4 | 固定归一化池权重 $w\equiv1$ | `DNPlusReLU`：$\gamma_i\mathrm{SiLU}(x_i)/\sqrt{\epsilon+\frac1C\sum_j\mathrm{SiLU}(x_j)^2}+\alpha_i\mathrm{ReLU}(x_i)$ | 隔离“可学习侧抑制权重”的贡献（相对固定等权归一化） | 4 个 | 42,43,44 | 待运行 |
-| E5 | 去掉通道增益 $\gamma$ | `DNLWPlusNoGamma`：$\gamma\equiv1$，$w,\alpha$ 仍可学习 | 检验可学习 $\gamma$ 是否必要 | 4 个 | 42（快速消融） | 待运行 |
-| E6 | 固定跳连系数 $\alpha=1$ | `DNLWPlusFixAlpha`：$\alpha\equiv1$，$w,\gamma$ 可学习 | 检验可学习 $\alpha$ 是否优于固定 1 | 4 个 | 42（快速消融） | 待运行 |
-| E7 | L1 分母替代 L2 分母 | `DNLWPlusL1`：$d=\frac1C\sum_j w_j\lvert\mathrm{SiLU}(x_j)\rvert+\epsilon$ | 检验能量归一化范数的选择 | 4 个 | 42（快速消融） | 待运行 |
-| E8 | 组内 8 通道归一化替代全局通道归一化 | `DNLWPlusGroup`（group=8） | 检验全局通道竞争是否关键 | 4 个 | 42（快速消融） | 待运行 |
-| E9 | 参数匹配对照 PReLU | `PReLU`（每通道可学习负斜率，增加 7,616 参数） | 排除提升只来自参数增加 | 4 个 | 42,43,44 | 待运行 |
+**表 1　v1 补充实验清单、代码名、目的、seeds 与完成状态**
 
-### 各实验回答的问题
+| 编号 | 实验 | 代码名 | 目的 | seeds | 状态 |
+|---|---|---|---|---|---|
+| E1 | 纯 DNLW-SiLU（补齐 43/44） | `DNLWSiLU` | 量化 ReLU 跳连贡献 | 42/43/44 | 已完成 |
+| E2 | 无归一化的 SiLU + ReLU 跳连对照 | `SiLUPlusReLU` | 排除“只加 skip/参数”的解释 | 42/43/44 | 已完成 |
+| E3 | 现有强基线 GELU、Mish | `gelu`、`mish` | 补齐主流激活函数横向对比 | 42/43/44 | 已完成 |
+| E4 | 固定池权重 $w\equiv1$ | `DNPlusReLU` | 隔离可学习侧抑制权重 $w$ 的贡献 | 42/43/44 | 已完成 |
+| E5 | 去掉通道增益 $\gamma$ | `DNLWPlusNoGamma` | 检验 $\gamma$ 必要性 | 42（快速消融） | 已完成 |
+| E6 | 固定跳连系数 $\alpha=1$ | `DNLWPlusFixAlpha` | 检验可学习 $\alpha$ 必要性 | 42（快速消融） | 已完成 |
+| E7 | L1 分母替代 L2 | `DNLWPlusL1` | 检验能量范数选择 | 42（快速消融） | 已完成 |
+| E8 | 组内 8 通道归一化替代全局 | `DNLWPlusGroup` | 检验全局通道竞争是否关键 | 42（快速消融） | 已完成 |
+| E9 | 参数对照 PReLU（+7,616） | `prelu` | 排除仅靠增加参数 | 42/43/44 | 已完成 |
 
-- **E1 + E4**：DNLW-SiLU+ 的增益是否来自可学习 ReLU 跳连与可学习侧抑制权重的组合；
-- **E2**：与“普通 SiLU + ReLU 跳连”相比，除法归一化本身是否带来额外收益；
-- **E3**：与主流激活函数 GELU/Mish 的横向对比；
-- **E5–E8**：DNLW-SiLU+ 内部组件的必要性（$\gamma$、$\alpha$、L2 范数、全局竞争）；
-- **E9**：参数匹配下是否仍有优势。
+## 2. v1 主对照结果
 
-## 2. 复现命令
+**表 2　v1 主对照结果（3 seeds 均值 ± 标准差，%）**
+
+| 激活函数 | CIFAR10 | CIFAR100 | Flowers102 | Food101 | 四数据集平均 |
+|---|---:|---:|---:|---:|---:|
+| ReLU | 84.11 ± 0.15 | 53.30 ± 0.73 | 53.88 ± 0.60 | 50.15 ± 0.26 | 60.36 |
+| SiLU / Swish | 84.25 ± 0.55 | 54.01 ± 0.42 | 51.09 ± 0.17 | 48.34 ± 0.82 | 59.42 |
+| GELU | 84.80 ± 0.39 | 54.46 ± 0.51 | 53.86 ± 0.54 | 49.74 ± 0.93 | 60.72 |
+| Mish | 84.52 ± 0.11 | 55.04 ± 0.20 | 54.61 ± 1.44 | 51.08 ± 0.23 | 61.31 |
+| PReLU（参数对照 +7,616） | 84.47 ± 0.28 | 55.46 ± 0.26 | 53.98 ± 0.41 | 51.01 ± 0.12 | 61.23 |
+| E2：SiLU + ReLU skip（无归一化） | 80.20 ± 0.47 | 49.99 ± 0.16 | 55.36 ± 0.41 | 48.68 ± 0.29 | 58.56 |
+| E1：纯 DNLW-SiLU（无 skip） | 84.77 ± 0.43 | 54.65 ± 0.31 | 46.37 ± 0.97 | 49.45 ± 0.20 | 58.81 |
+| E4：固定 $w\equiv1$ + ReLU skip（`DNPlusReLU`） | 84.69 ± 0.21 | **56.57 ± 0.22** | 56.75 ± 0.97 | 50.20 ± 0.27 | 62.05 |
+| **DNLW-SiLU+（v1）** | 84.77 ± 0.17 | 56.52 ± 0.22 | **57.15 ± 1.10** | 50.23 ± 0.32 | 62.17 |
+
+组件消融（E5–E8）固定 seed42 快速对比各组件，结果见表 3：
+
+**表 3　v1 的 E5–E8 组件消融结果（seed 42，%）**
+
+| 变体 | CIFAR10 | CIFAR100 | Flowers102 | Food101 | 四数据集平均 | 与 v1（seed42）差 |
+|---|---:|---:|---:|---:|---:|---:|
+| DNLW-SiLU+（参考） | 84.60 | 56.30 | 55.90 | 49.95 | 61.69 | — |
+| E5：$\gamma\equiv1$（`NoGamma`） | 84.53 | 56.52 | 56.77 | 50.20 | 62.01 | +0.32 |
+| E6：$\alpha\equiv1$（`FixAlpha`） | 84.99 | 56.36 | 56.64 | 50.58 | 62.14 | +0.45 |
+| E7：L1 分母 | 83.63 | 56.12 | 57.55 | 50.47 | 61.94 | +0.25 |
+| E8：组内 8 通道归一化 | 82.55 | 52.70 | 55.07 | 47.27 | 59.40 | -2.29 |
+
+## 3. v2 版本演进对照（3 seeds）
+
+v2 的两步改动均在完全相同的四数据集协议下做了 3-seed 复验：
+
+- **v1 → v1.5（E10）**：把可学习 ReLU 跳连换成可学习 PReLU 跳连（负斜率 $s_i$ 可学习、初值 0.5；即 `DNLWPlusPReLUSkip05`，令 $\beta\equiv1$）；
+- **v1.5 → v2（E11）**：加入可学习 SiLU 锐度 $\beta_i$（`DNLWBetaPReLUSkip`，最终方案）。
+
+**表 4　v1 → v1.5 → v2 版本演进（3 seeds 均值，%）**
+
+| 版本 | CIFAR10 | CIFAR100 | Flowers102 | Food101 | 四数据集平均 | 相对上一版的逐数据集变化（pp） |
+|---|---:|---:|---:|---:|---:|---|
+| v1：DNLW-SiLU+ | 84.77 | 56.52 | 57.15 | 50.23 | 62.17 | — |
+| v1.5：DNLW-PReLU（$\beta\equiv1$，E10） | 84.89 | **57.17** | 57.74 | **51.16** | 62.74 | +0.12 / +0.65 / +0.59 / +0.93，平均 +0.57 |
+| **v2：DNLW-PReLU+（E11，最终）** | **85.18** | 57.11 | **57.93** | 51.13 | **62.84** | +0.29 / -0.05 / +0.18 / -0.04，平均 +0.10 |
+
+说明：在 v2 定稿前的单 seed 筛选中还比较过负斜率初值 0.25/0.75/1.0（0.75、1.0 明显退化）、DN-Mish、DN-GELU、Mish/GELU 跳连、MoA、SplitSkip、Mixture base 等候选，最终保留 v2 结构；这些探索未全部纳入 3-seed 正式对照，相关实现保留在 `src/novel_activations.py`。
+
+## 4. 结论（对照实验说明了什么）
+
+1. **v1 对照有效性**：E2“仅加可学习 ReLU skip、不做归一化”平均 58.56%，低于 ReLU/SiLU；E1 纯 DNLW-SiLU 平均 58.81%，在 Flowers102（46.37%）大幅退化 → 提升不是单纯来自跳连或参数，归一化与跳连需协同。
+2. **v2 相对现有基线全面第一**：DNLW-PReLU+ 四数据集平均 62.84% 为所有对比对象最高，高于 Mish 61.31%（+1.52pp）、PReLU 61.23%（+1.61pp）、GELU 60.72%（+2.12pp）、ReLU 60.36%（+2.48pp）、SiLU 59.42%（+3.42pp）；4/4 数据集均值均第一：CIFAR10 +0.37pp（vs GELU）、CIFAR100 +1.66pp（vs PReLU）、Flowers102 +3.32pp（vs Mish）、Food101 +0.05pp（vs Mish）。
+3. **v2 内部改进来源**：v1→v1.5 的可学习 PReLU 跳连带来四数据集全提升（平均 +0.57pp），是主要增益；v1.5→v2 的可学习 β 只带来局部小幅增益（CIFAR10 +0.29、Flowers +0.18，CIFAR100/Food -0.05/-0.04，平均 +0.10pp），并非全数据集普适。
+4. **可学习侧抑制权重 $w$、增益 $\gamma$、系数 $\alpha$ 的独立贡献有限**：E4 固定 $w\equiv1$ 平均 62.05%，与 v1 62.17% 仅差 0.12pp；seed42 下 NoGamma（62.01）、FixAlpha（62.14）、L1（61.94）与 v1（61.69）差异在 ±0.45pp 内且方向混杂（L1 在 CIFAR10 -0.97pp、Flowers +1.65pp）。
+5. **全局通道竞争是关键**：E8 组内 8 通道归一化平均 59.40%，比 v1（seed42 61.69）低 2.29pp → 归一化池必须覆盖全部通道。
+6. **仍需保留的边界**：Food101 相对 Mish 仅 +0.05pp（标准差内持平略优）；v2 上 $\beta,s,w,\gamma,\alpha$ 的逐项 3-seed 消融尚未补齐，E5–E8 仅针对 v1 的 seed42。
+
+## 5. 复现
+
+统一复现命令与结果文件：
 
 ```bash
-# E1：纯 DNLW-SiLU 补 seeds 43/44
+# v2 最终方案（4 数据集 × 3 seeds = 12 run）
 ./scripts/gpu_run.sh multidataset_bench.py \
   --datasets CIFAR10,CIFAR100,Flowers102,Food101 \
-  --activations DNLWSiLU --seeds 43,44 --tag ablation_pure
+  --activations DNLWBetaPReLUSkip --seeds 42,43,44 --tag final_v2
 
-# E2：无归一化的 SiLU + ReLU skip 对照
+# 现有 5 个标准基线
 ./scripts/gpu_run.sh multidataset_bench.py \
   --datasets CIFAR10,CIFAR100,Flowers102,Food101 \
-  --activations SiLUPlusReLU --seeds 42,43,44 --tag control_skip
+  --activations relu,silu,gelu,mish,prelu --seeds 42,43,44 --tag baselines
 
-# E3：GELU / Mish 强基线
+# v1.5（PReLU skip，无 beta）
 ./scripts/gpu_run.sh multidataset_bench.py \
   --datasets CIFAR10,CIFAR100,Flowers102,Food101 \
-  --activations gelu,mish --seeds 42,43,44 --tag baselines
+  --activations DNLWPlusPReLUSkip05 --seeds 42,43,44 --tag ablation_prelu
 
-# E4：固定池权重 w=1 消融（3 seeds）
+# v1 / v1.5 消融（3 seeds）
 ./scripts/gpu_run.sh multidataset_bench.py \
   --datasets CIFAR10,CIFAR100,Flowers102,Food101 \
-  --activations DNPlusReLU --seeds 42,43,44 --tag ablation_fixedw
-
-# E5–E8：组件消融（seed42）
-./scripts/gpu_run.sh multidataset_bench.py \
-  --datasets CIFAR10,CIFAR100,Flowers102,Food101 \
-  --activations DNLWPlusNoGamma,DNLWPlusFixAlpha,DNLWPlusL1,DNLWPlusGroup \
-  --seeds 42 --tag ablation_components
-
-# E9：参数匹配 PReLU
-./scripts/gpu_run.sh multidataset_bench.py \
-  --datasets CIFAR10,CIFAR100,Flowers102,Food101 \
-  --activations prelu --seeds 42,43,44 --tag control_prelu
+  --activations DNLWPlusReLU,DNLWSiLU,SiLUPlusReLU,DNPlusReLU --seeds 42,43,44 --tag ablation_v1
+# 其余 seed42 消融：DNLWPlusNoGamma,DNLWPlusFixAlpha,DNLWPlusL1,DNLWPlusGroup
 ```
 
-## 3. 补全结果
+- 最终汇总：`src/novel_results/multi4ds_summary.csv`（15 个变体、60 行）
+- 逐 run 原始记录：`src/novel_results/final_runs.jsonl`（148 条）
 
-待运行完成后回填。
+## 6. 后续扩展（不属于本轮对照）
 
-## 4. 不属于本轮缺失对照的后续扩展
-
-以下扩展用于进一步提高泛化性说服力，但不属于“缺失对照组/消融”，本轮不执行：100+ epoch 长训复核、ImageNet 或更多骨干（MobileNetV2/DenseNet121）、Food101 更高分辨率、额外 seeds（45/46）、学习率敏感性扫描、学到的 $w_c/\alpha_c$ 分布可视化。
+100+ epoch 长训、ImageNet/更多骨干、Food101 更高分辨率、额外 seeds（45/46）、v2 各组件的逐项 3-seed 消融、学习率敏感性扫描、学到的 $w_c/\beta_c/s_c$ 分布可视化。

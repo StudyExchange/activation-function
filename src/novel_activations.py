@@ -511,6 +511,359 @@ class DNLWPlusGroup(nn.Module):
 
 
 # ---------------------------------------------------------------------------
+# 15. Round-2 candidates: combine global divisive normalisation with stronger
+#     skip / base functions (Mish, GELU, PReLU, learnable mixture)
+# ---------------------------------------------------------------------------
+def _mish(x: torch.Tensor) -> torch.Tensor:
+    return x * torch.tanh(F.softplus(x))
+
+
+class DNBasePlusReLU(nn.Module):
+    """Divisive normalization over a smooth base phi, plus learnable ReLU skip."""
+
+    def __init__(self, num_channels: int, base: str = "mish", eps: float = 1e-5):
+        super().__init__()
+        self.base = base.lower()
+        self.eps = eps
+        raw = math.log(math.expm1(1.0))
+        self.raw_w = nn.Parameter(torch.full((1, num_channels, 1, 1), raw))
+        self.gamma = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+
+    def _phi(self, x: torch.Tensor) -> torch.Tensor:
+        if self.base == "mish":
+            return _mish(x)
+        if self.base == "gelu":
+            return F.gelu(x)
+        if self.base == "silu":
+            return F.silu(x)
+        raise ValueError(self.base)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        phi = self._phi(x)
+        w = F.softplus(self.raw_w)
+        denom = torch.sqrt((w * phi.pow(2)).mean(dim=1, keepdim=True) + self.eps)
+        return self.gamma * phi / denom + self.alpha * F.relu(x)
+
+
+class DNMishPlusReLU(DNBasePlusReLU):
+    def __init__(self, num_channels: int, eps: float = 1e-5):
+        super().__init__(num_channels, base="mish", eps=eps)
+
+
+class DNGELUPlusReLU(DNBasePlusReLU):
+    def __init__(self, num_channels: int, eps: float = 1e-5):
+        super().__init__(num_channels, base="gelu", eps=eps)
+
+
+class DNLWPlusMishSkip(nn.Module):
+    """DNLW-SiLU + learnable ReLU skip + learnable Mish skip."""
+
+    def __init__(self, num_channels: int, eps: float = 1e-5, init_beta: float = 0.5):
+        super().__init__()
+        self.eps = eps
+        raw = math.log(math.expm1(1.0))
+        self.raw_w = nn.Parameter(torch.full((1, num_channels, 1, 1), raw))
+        self.gamma = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.beta = nn.Parameter(torch.full((1, num_channels, 1, 1), init_beta))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        phi = F.silu(x)
+        w = F.softplus(self.raw_w)
+        denom = torch.sqrt((w * phi.pow(2)).mean(dim=1, keepdim=True) + self.eps)
+        return self.gamma * phi / denom + self.alpha * F.relu(x) + self.beta * _mish(x)
+
+
+class DNLWPlusPReLUSkip(nn.Module):
+    """DNLW-SiLU + PReLU-style learnable skip (per-channel positive weight and negative slope)."""
+
+    def __init__(self, num_channels: int, eps: float = 1e-5, init_slope: float = 0.25):
+        super().__init__()
+        self.eps = eps
+        raw = math.log(math.expm1(1.0))
+        self.raw_w = nn.Parameter(torch.full((1, num_channels, 1, 1), raw))
+        self.gamma = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.slope = nn.Parameter(torch.full((1, num_channels, 1, 1), init_slope))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        phi = F.silu(x)
+        w = F.softplus(self.raw_w)
+        denom = torch.sqrt((w * phi.pow(2)).mean(dim=1, keepdim=True) + self.eps)
+        skip = torch.where(x >= 0, x, self.slope * x)
+        return self.gamma * phi / denom + self.alpha * skip
+
+
+class DNLWMixSkip(nn.Module):
+    """DNLW-SiLU + learnable global mixture of {ReLU, Mish, GELU, SiLU} skips."""
+
+    BASIS = ("relu", "mish", "gelu", "silu")
+
+    def __init__(self, num_channels: int, eps: float = 1e-5):
+        super().__init__()
+        self.eps = eps
+        raw = math.log(math.expm1(1.0))
+        self.raw_w = nn.Parameter(torch.full((1, num_channels, 1, 1), raw))
+        self.gamma = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.mix_logits = nn.Parameter(torch.tensor([2.0, 0.0, 0.0, 0.0]))
+
+    @staticmethod
+    def _basis(name: str, x: torch.Tensor) -> torch.Tensor:
+        if name == "relu":
+            return F.relu(x)
+        if name == "mish":
+            return _mish(x)
+        if name == "gelu":
+            return F.gelu(x)
+        if name == "silu":
+            return F.silu(x)
+        raise ValueError(name)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        phi = F.silu(x)
+        w = F.softplus(self.raw_w)
+        denom = torch.sqrt((w * phi.pow(2)).mean(dim=1, keepdim=True) + self.eps)
+        dn = self.gamma * phi / denom
+        weights = torch.softmax(self.mix_logits, dim=0)
+        mix = None
+        for k, name in enumerate(self.BASIS):
+            term = weights[k] * self._basis(name, x)
+            mix = term if mix is None else mix + term
+        return dn + self.alpha * mix
+
+
+# ---------------------------------------------------------------------------
+# 16. Round-3: PReLU-skip family and PReLU-normalised residual variants
+# ---------------------------------------------------------------------------
+class DNLWPlusPReLUMishSkip(nn.Module):
+    """DNLW-SiLU + learnable PReLU skip + learnable Mish skip."""
+
+    def __init__(self, num_channels: int, eps: float = 1e-5, init_slope: float = 0.25, init_beta: float = 0.5):
+        super().__init__()
+        self.eps = eps
+        raw = math.log(math.expm1(1.0))
+        self.raw_w = nn.Parameter(torch.full((1, num_channels, 1, 1), raw))
+        self.gamma = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.slope = nn.Parameter(torch.full((1, num_channels, 1, 1), init_slope))
+        self.beta = nn.Parameter(torch.full((1, num_channels, 1, 1), init_beta))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        phi = F.silu(x)
+        w = F.softplus(self.raw_w)
+        denom = torch.sqrt((w * phi.pow(2)).mean(dim=1, keepdim=True) + self.eps)
+        skip = torch.where(x >= 0, x, self.slope * x)
+        return self.gamma * phi / denom + self.alpha * skip + self.beta * _mish(x)
+
+
+class DNMishPlusPReLUSkip(nn.Module):
+    """DN over Mish + learnable PReLU skip."""
+
+    def __init__(self, num_channels: int, eps: float = 1e-5, init_slope: float = 0.25):
+        super().__init__()
+        self.eps = eps
+        raw = math.log(math.expm1(1.0))
+        self.raw_w = nn.Parameter(torch.full((1, num_channels, 1, 1), raw))
+        self.gamma = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.slope = nn.Parameter(torch.full((1, num_channels, 1, 1), init_slope))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        phi = _mish(x)
+        w = F.softplus(self.raw_w)
+        denom = torch.sqrt((w * phi.pow(2)).mean(dim=1, keepdim=True) + self.eps)
+        skip = torch.where(x >= 0, x, self.slope * x)
+        return self.gamma * phi / denom + self.alpha * skip
+
+
+class DNPReLUResidual(nn.Module):
+    """Divisive normalization over PReLU + unnormalized PReLU residual (shared slope)."""
+
+    def __init__(self, num_channels: int, eps: float = 1e-5, init_slope: float = 0.25):
+        super().__init__()
+        self.eps = eps
+        raw = math.log(math.expm1(1.0))
+        self.raw_w = nn.Parameter(torch.full((1, num_channels, 1, 1), raw))
+        self.gamma = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.slope = nn.Parameter(torch.full((1, num_channels, 1, 1), init_slope))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        phi = torch.where(x >= 0, x, self.slope * x)
+        w = F.softplus(self.raw_w)
+        denom = torch.sqrt((w * phi.pow(2)).mean(dim=1, keepdim=True) + self.eps)
+        return self.gamma * phi / denom + self.alpha * phi
+
+
+class DNLWPlusPReLUSkip05(DNLWPlusPReLUSkip):
+    def __init__(self, num_channels: int, eps: float = 1e-5):
+        super().__init__(num_channels, eps=eps, init_slope=0.5)
+
+
+class DNLWPlusPReLUSkip075(DNLWPlusPReLUSkip):
+    def __init__(self, num_channels: int, eps: float = 1e-5):
+        super().__init__(num_channels, eps=eps, init_slope=0.75)
+
+
+class DNLWPlusPReLUSkip10(DNLWPlusPReLUSkip):
+    def __init__(self, num_channels: int, eps: float = 1e-5):
+        super().__init__(num_channels, eps=eps, init_slope=1.0)
+
+
+# ---------------------------------------------------------------------------
+# 17. Round-4: decoupled skip weights, learnable SiLU sharpness, mixture base
+# ---------------------------------------------------------------------------
+class DNLWPlusSplitSkip(nn.Module):
+    """DNLW-SiLU + independent learnable positive/negative skip weights."""
+
+    def __init__(self, num_channels: int, eps: float = 1e-5, init_neg: float = 0.5):
+        super().__init__()
+        self.eps = eps
+        raw = math.log(math.expm1(1.0))
+        self.raw_w = nn.Parameter(torch.full((1, num_channels, 1, 1), raw))
+        self.gamma = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha_pos = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha_neg = nn.Parameter(torch.full((1, num_channels, 1, 1), init_neg))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        phi = F.silu(x)
+        w = F.softplus(self.raw_w)
+        denom = torch.sqrt((w * phi.pow(2)).mean(dim=1, keepdim=True) + self.eps)
+        return self.gamma * phi / denom + self.alpha_pos * F.relu(x) - self.alpha_neg * F.relu(-x)
+
+
+class DNLWBetaPReLUSkip(nn.Module):
+    """DNLW with per-channel learnable SiLU sharpness beta + PReLU skip."""
+
+    def __init__(self, num_channels: int, eps: float = 1e-5, init_slope: float = 0.5):
+        super().__init__()
+        self.eps = eps
+        raw = math.log(math.expm1(1.0))
+        self.raw_w = nn.Parameter(torch.full((1, num_channels, 1, 1), raw))
+        self.gamma = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.slope = nn.Parameter(torch.full((1, num_channels, 1, 1), init_slope))
+        self.beta = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        phi = x * torch.sigmoid(self.beta * x)
+        w = F.softplus(self.raw_w)
+        denom = torch.sqrt((w * phi.pow(2)).mean(dim=1, keepdim=True) + self.eps)
+        skip = torch.where(x >= 0, x, self.slope * x)
+        return self.gamma * phi / denom + self.alpha * skip
+
+
+class DNMixBasePReLUSkip(nn.Module):
+    """Divisive normalization over a learnable mix of {SiLU, Mish, GELU} + PReLU skip."""
+
+    BASIS = ("silu", "mish", "gelu")
+
+    def __init__(self, num_channels: int, eps: float = 1e-5, init_slope: float = 0.5):
+        super().__init__()
+        self.eps = eps
+        raw = math.log(math.expm1(1.0))
+        self.raw_w = nn.Parameter(torch.full((1, num_channels, 1, 1), raw))
+        self.gamma = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.slope = nn.Parameter(torch.full((1, num_channels, 1, 1), init_slope))
+        self.base_logits = nn.Parameter(torch.tensor([2.0, 0.0, 0.0]))
+
+    @staticmethod
+    def _basis(name: str, x: torch.Tensor) -> torch.Tensor:
+        if name == "silu":
+            return F.silu(x)
+        if name == "mish":
+            return _mish(x)
+        if name == "gelu":
+            return F.gelu(x)
+        raise ValueError(name)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        bw = torch.softmax(self.base_logits, dim=0)
+        phi = None
+        for k, name in enumerate(self.BASIS):
+            term = bw[k] * self._basis(name, x)
+            phi = term if phi is None else phi + term
+        w = F.softplus(self.raw_w)
+        denom = torch.sqrt((w * phi.pow(2)).mean(dim=1, keepdim=True) + self.eps)
+        skip = torch.where(x >= 0, x, self.slope * x)
+        return self.gamma * phi / denom + self.alpha * skip
+
+
+# ---------------------------------------------------------------------------
+# 18. Round-5: fine-grained skip refinements for Food101 margin
+# ---------------------------------------------------------------------------
+class DNLWBetaSplitSkip(nn.Module):
+    """Beta-sharpened SiLU DN + independent learnable positive/negative skips."""
+
+    def __init__(self, num_channels: int, eps: float = 1e-5, init_neg: float = 0.5):
+        super().__init__()
+        self.eps = eps
+        raw = math.log(math.expm1(1.0))
+        self.raw_w = nn.Parameter(torch.full((1, num_channels, 1, 1), raw))
+        self.gamma = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha_pos = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha_neg = nn.Parameter(torch.full((1, num_channels, 1, 1), init_neg))
+        self.beta = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        phi = x * torch.sigmoid(self.beta * x)
+        w = F.softplus(self.raw_w)
+        denom = torch.sqrt((w * phi.pow(2)).mean(dim=1, keepdim=True) + self.eps)
+        return self.gamma * phi / denom + self.alpha_pos * F.relu(x) - self.alpha_neg * F.relu(-x)
+
+
+class DNLWBetaPReLUMishGate(nn.Module):
+    """Beta-PReLU-skip + per-channel gated Mish residual (gate init 0.1)."""
+
+    def __init__(self, num_channels: int, eps: float = 1e-5, init_slope: float = 0.5, init_gate: float = 0.1):
+        super().__init__()
+        self.eps = eps
+        raw = math.log(math.expm1(1.0))
+        self.raw_w = nn.Parameter(torch.full((1, num_channels, 1, 1), raw))
+        self.gamma = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.slope = nn.Parameter(torch.full((1, num_channels, 1, 1), init_slope))
+        self.beta = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        g = math.log(init_gate / (1.0 - init_gate))
+        self.gate_raw = nn.Parameter(torch.full((1, num_channels, 1, 1), g))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        phi = x * torch.sigmoid(self.beta * x)
+        w = F.softplus(self.raw_w)
+        denom = torch.sqrt((w * phi.pow(2)).mean(dim=1, keepdim=True) + self.eps)
+        skip = torch.where(x >= 0, x, self.slope * x)
+        gate = torch.sigmoid(self.gate_raw)
+        return self.gamma * phi / denom + self.alpha * skip + gate * _mish(x)
+
+
+class DoubleDN(nn.Module):
+    """Two DN branches (beta-SiLU and PReLU) + PReLU skip."""
+
+    def __init__(self, num_channels: int, eps: float = 1e-5, init_slope: float = 0.5, init_gamma2: float = 0.5):
+        super().__init__()
+        self.eps = eps
+        raw = math.log(math.expm1(1.0))
+        self.raw_w = nn.Parameter(torch.full((1, num_channels, 1, 1), raw))
+        self.gamma1 = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.gamma2 = nn.Parameter(torch.full((1, num_channels, 1, 1), init_gamma2))
+        self.alpha = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.slope = nn.Parameter(torch.full((1, num_channels, 1, 1), init_slope))
+        self.beta = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        w = F.softplus(self.raw_w)
+        phi1 = x * torch.sigmoid(self.beta * x)
+        d1 = torch.sqrt((w * phi1.pow(2)).mean(dim=1, keepdim=True) + self.eps)
+        phi2 = torch.where(x >= 0, x, self.slope * x)
+        d2 = torch.sqrt((w * phi2.pow(2)).mean(dim=1, keepdim=True) + self.eps)
+        skip = torch.where(x >= 0, x, self.slope * x)
+        return self.gamma1 * phi1 / d1 + self.gamma2 * phi2 / d2 + self.alpha * skip
+
+
+# ---------------------------------------------------------------------------
 # Factory
 # ---------------------------------------------------------------------------
 NOVEL_ACTIVATIONS = (
@@ -550,6 +903,23 @@ NOVEL_ACTIVATIONS = (
     "DNLWPlusL1",
     "DNLWPlusGroup",
     "PReLU",
+    "DNMishPlusReLU",
+    "DNGELUPlusReLU",
+    "DNLWPlusMishSkip",
+    "DNLWPlusPReLUSkip",
+    "DNLWMixSkip",
+    "DNLWPlusPReLUMishSkip",
+    "DNMishPlusPReLUSkip",
+    "DNPReLUResidual",
+    "DNLWPlusPReLUSkip05",
+    "DNLWPlusPReLUSkip075",
+    "DNLWPlusPReLUSkip10",
+    "DNLWPlusSplitSkip",
+    "DNLWBetaPReLUSkip",
+    "DNMixBasePReLUSkip",
+    "DNLWBetaSplitSkip",
+    "DNLWBetaPReLUMishGate",
+    "DoubleDN",
 )
 
 
@@ -640,4 +1010,38 @@ def make_activation(name: str, num_channels: int | None = None) -> nn.Module:
         return DNLWPlusGroup(num_channels)
     if key == "prelu":
         return nn.PReLU(num_channels)
+    if key == "dnmishplusrelu":
+        return DNMishPlusReLU(num_channels)
+    if key == "dngeluplusrelu":
+        return DNGELUPlusReLU(num_channels)
+    if key == "dnlwplusmishskip":
+        return DNLWPlusMishSkip(num_channels)
+    if key == "dnlwpluspreluskip":
+        return DNLWPlusPReLUSkip(num_channels)
+    if key == "dnlwmixskip":
+        return DNLWMixSkip(num_channels)
+    if key == "dnlwplusprelumishskip":
+        return DNLWPlusPReLUMishSkip(num_channels)
+    if key == "dnmishpluspreluskip":
+        return DNMishPlusPReLUSkip(num_channels)
+    if key == "dnpreluresidual":
+        return DNPReLUResidual(num_channels)
+    if key == "dnlwpluspreluskip05":
+        return DNLWPlusPReLUSkip05(num_channels)
+    if key == "dnlwpluspreluskip075":
+        return DNLWPlusPReLUSkip075(num_channels)
+    if key == "dnlwpluspreluskip10":
+        return DNLWPlusPReLUSkip10(num_channels)
+    if key == "dnlwplussplitskip":
+        return DNLWPlusSplitSkip(num_channels)
+    if key == "dnlwbetapreluskip":
+        return DNLWBetaPReLUSkip(num_channels)
+    if key == "dnmixbasepreluskip":
+        return DNMixBasePReLUSkip(num_channels)
+    if key == "dnlwbetasplitskip":
+        return DNLWBetaSplitSkip(num_channels)
+    if key == "dnlwbetaprelumishgate":
+        return DNLWBetaPReLUMishGate(num_channels)
+    if key == "doubledn":
+        return DoubleDN(num_channels)
     raise ValueError(f"Unknown activation: {name}")

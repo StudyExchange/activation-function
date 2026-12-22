@@ -1,8 +1,10 @@
 # 激活函数调研清单（名称 · 公式 · 论文出处）
 
-> 范围说明：覆盖当前主流深度学习框架内置、经典神经网络文献、近十年代表性新激活函数，以及大模型/视觉/隐式神经表示中常用的激活函数；按类别整理，共 50 余项。项目实际采用的激活函数见文末第七节及 [`new-activation-research.md`](new-activation-research.md)。公式中 $\sigma(x)=\frac{1}{1+e^{-x}}$，$\Phi(x)$ 为标准正态分布 CDF，$\mathrm{ReLU6}(x)=\min(\max(0,x),6)$。少数无原始论文的工程近似在出处中如实标明。
+> 范围说明：覆盖当前主流深度学习框架内置、经典神经网络文献、近十年代表性新激活函数，以及大模型/视觉/隐式神经表示中常用的激活函数；按类别整理，共 50 余项。项目实际采用的激活函数见文末第七节及 [`activation-functions.md`](activation-functions.md)、[`new-activation-research.md`](new-activation-research.md)、[`missing-experiments.md`](missing-experiments.md)。公式中 $\sigma(x)=\frac{1}{1+e^{-x}}$，$\Phi(x)$ 为标准正态分布 CDF，$\mathrm{ReLU6}(x)=\min(\max(0,x),6)$。少数无原始论文的工程近似在出处中如实标明。
 
 ## 一、基础与经典激活函数
+
+**表 1　基础与经典激活函数**
 
 | 名称 | 公式 | 论文出处 |
 |---|---|---|
@@ -20,6 +22,8 @@
 | Gaussian / RBF | $f(x)=\exp\left(-\dfrac{x^2}{2\sigma^2}\right)$ 或 $\exp\left(-\dfrac{\lVert x-c\rVert^2}{2\sigma^2}\right)$ | Broomhead & Lowe, *Multivariable Functional Interpolation and Adaptive Networks*, Complex Systems, 1988 |
 
 ## 二、ReLU 族与分段线性函数
+
+**表 2　ReLU 族与分段线性函数**
 
 | 名称 | 公式 | 论文出处 |
 |---|---|---|
@@ -41,6 +45,8 @@
 
 ## 三、平滑非单调激活函数
 
+**表 3　平滑非单调激活函数**
+
 | 名称 | 公式 | 论文出处 |
 |---|---|---|
 | GELU | $f(x)=x\Phi(x)=\frac{x}{2}\left(1+\operatorname{erf}\frac{x}{\sqrt{2}}\right)$；近似式 $f(x)\approx\frac{x}{2}\left(1+\tanh\left(\sqrt{\frac{2}{\pi}}(x+0.044715x^3)\right)\right)$ | Hendrycks & Gimpel, *Gaussian Error Linear Units (GELUs)*, 2016, arXiv:1606.08415 |
@@ -55,6 +61,8 @@
 
 ## 四、可学习 / 自适应激活函数
 
+**表 4　可学习 / 自适应激活函数**
+
 | 名称 | 公式 | 论文出处 |
 |---|---|---|
 | PAU（Padé Activation Unit） | $f(x)=\dfrac{\sum_{j=0}^{m}a_jx^j}{1+\sum_{k=1}^{n}b_kx^k}$，系数 $a_j,b_k$ 可学习 | Molina, Schramowski & Kersting, *Padé Activation Units: End-to-end Learning of Flexible Activation Functions in Deep Networks*, ICLR, 2020, arXiv:1907.06732 |
@@ -63,6 +71,8 @@
 | Dynamic ReLU（DY-ReLU） | $f(x)=\max_{1\le k\le K}\left\{a_k(x)(x-b_k(x))\right\}$，$a_k(x),b_k(x)$ 由超函数根据全局上下文生成 | Chen, Dai, Liu, Chen, Yuan & Liu, *Dynamic ReLU*, ECCV, 2020, arXiv:2003.10027 |
 
 ## 五、门控线性单元与大模型激活
+
+**表 5　门控线性单元与大模型激活**
 
 | 名称 | 公式 | 论文出处 |
 |---|---|---|
@@ -74,6 +84,8 @@
 
 ## 六、概率化 / 输出层与特殊结构激活
 
+**表 6　概率化 / 输出层与特殊结构激活**
+
 | 名称 | 公式 | 论文出处 |
 |---|---|---|
 | Sparsemax | $\mathrm{Sparsemax}(z)=\arg\min_{p\in\Delta^{d-1}}\lVert p-z\rVert_2^2$，$\Delta^{d-1}$ 为概率单纯形 | Martins & Astudillo, *From Softmax to Sparsemax: A Sparse Model of Attention and Multi-Label Classification*, ICML, 2016, arXiv:1602.02068 |
@@ -83,11 +95,17 @@
 
 ## 七、项目实际采用的激活函数
 
-本调研的完整清单用于背景参考；项目最终方案与结果见 [`new-activation-research.md`](new-activation-research.md)。当前实际使用的函数仅包括：
+本调研的完整清单用于背景参考；项目最终方案、对照组与消融结果见 [`new-activation-research.md`](new-activation-research.md) 与 [`missing-experiments.md`](missing-experiments.md)。当前实际使用的基线与提出函数包括：
+
+**表 7　项目实际采用的激活函数与基线**
 
 | 名称 | 公式 | 出处 |
 |---|---|---|
 | ReLU | $\max(0,x)$ | Nair & Hinton, ICML 2010；Glorot et al., AISTATS 2011 |
 | SiLU / Swish | $x\sigma(x)$ | Elfwing et al., Neural Networks 2018, arXiv:1702.03118；Ramachandran et al., 2017, arXiv:1710.05941 |
-| DNLW-SiLU | $f_i(x)=\gamma_i\mathrm{SiLU}(x_i)/\sqrt{\epsilon+\frac1C\sum_j w_j\mathrm{SiLU}(x_j)^2}$，$w=\operatorname{softplus}(\tilde w)$ | 本项目提出（2026-12），见 `docs/new-activation-research.md` |
-| DNLW-SiLU+ | $f_i(x)=\gamma_i\mathrm{SiLU}(x_i)/\sqrt{\epsilon+\frac1C\sum_j w_j\mathrm{SiLU}(x_j)^2}+\alpha_i\operatorname{ReLU}(x_i)$ | 本项目提出（2026-12），四数据集 3-seed 受控平均 62.17%（ReLU 60.36%、SiLU 59.42%） |
+| GELU | $x\Phi(x)$ | Hendrycks & Gimpel, 2016, arXiv:1606.08415 |
+| Mish | $x\tanh(\ln(1+e^x))$ | Misra, 2019, arXiv:1908.08681 |
+| PReLU | $\max(0,x)+\alpha_i\min(0,x)$ | He et al., ICCV 2015, arXiv:1502.01852 |
+| DNLW-SiLU（v1 消融） | $f_i(x)=\gamma_i\mathrm{SiLU}(x_i)/\sqrt{\epsilon+\frac1C\sum_j w_j\mathrm{SiLU}(x_j)^2}$，$w=\operatorname{softplus}(\tilde w)$ | 本项目（2026-12 上一版），见 `docs/new-activation-research.md` |
+| DNLW-SiLU+（上一版 v1） | $f_i(x)=\gamma_i\mathrm{SiLU}(x_i)/\sqrt{\epsilon+\frac1C\sum_j w_j\mathrm{SiLU}(x_j)^2}+\alpha_i\operatorname{ReLU}(x_i)$ | 本项目（2026-12 上一版），四数据集 3-seed 平均 62.17% |
+| **DNLW-PReLU+**（最终方案） | $f_i(x)=\gamma_i\phi_i(x)/\sqrt{\epsilon+\frac1C\sum_j w_j\phi_j(x)^2}+\alpha_i(\max(0,x_i)+s_i\min(0,x_i))$，$\phi_i(x)=x_i\sigma(\beta_i x_i)$，$w_j=\operatorname{softplus}(\tilde w_j)$ | 本项目提出（2026-12），四数据集 3-seed 受控平均 62.84%，4/4 数据集均值第一（ReLU 60.36%、SiLU 59.42%、GELU 60.72%、Mish 61.31%、PReLU 61.23%） |
