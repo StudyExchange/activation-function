@@ -32,23 +32,23 @@
 
 ## 2. 方法：DNLW-PReLU+（v2）
 
-记 $x\in\mathbb{R}^{C}$ 为同一空间位置的通道向量，$\sigma$ 为 Sigmoid，$\beta_i,w_j,\gamma_i,\alpha_i,s_i$ 均为每激活模块独立可学习参数，$w_j=\operatorname{softplus}(\tilde w_j)$：
+记 x ∈ ℝ^C 为同一空间位置的通道向量（C 为通道数），σ 为 Sigmoid，β_i、w_j、γ_i、α_i、s_i 均为每个激活模块独立可学习的参数，w_j = softplus(ũ_j)（ũ_j 为 w_j 对应的原始可学习参数）：
 
-$$
+```math
 \phi_i(x)=x_i\,\sigma(\beta_i x_i),\qquad
 d(x)=\sqrt{\epsilon+\frac{1}{C}\sum_{j=1}^{C} w_j\,\phi_j(x)^2}
-$$
+```
 
-$$
-f_i(x)=\gamma_i\,\frac{\phi_i(x)}{d(x)}+\alpha_i\Big(\max(0,x_i)+s_i\min(0,x_i)\Big)
-$$
+```math
+f_i(x)=\gamma_i\,\frac{\phi_i(x)}{d(x)}+\alpha_i\left(\max(0,x_i)+s_i\min(0,x_i)\right)
+```
 
-- 初始化：$\beta=w=\gamma=\alpha=1$，PReLU 负斜率 $s=0.5$（seed42 小范围筛选后选择该初值，并完成 3-seed 四数据集正式实验），$\epsilon=10^{-5}$。
-- 第一项是“带可学习锐度 $\beta$ 的 SiLU + 可学习侧抑制权重的全局通道除法归一化”；第二项是可学习 PReLU 跳连（含可学习负斜率 $s_i$，替代上一版固定 ReLU 跳连），用于在细粒度/短程训练任务上保留并调节通道幅值。
+- 初始化：β = w = γ = α = 1，PReLU 负斜率 s = 0.5（seed42 小范围筛选后选择该初值，并完成 3-seed 四数据集正式实验），ε = 10^-5。
+- 第一项是“带可学习锐度 β 的 SiLU + 可学习侧抑制权重的全局通道除法归一化”；第二项是可学习 PReLU 跳连（含可学习负斜率 s_i，替代上一版固定 ReLU 跳连），用于在细粒度/短程训练任务上保留并调节通道幅值。
 - 从上一版 DNLW-SiLU+ 到本版的演进：
   1. **v1 DNLW-SiLU+**：固定 SiLU + 可学习 ReLU 跳连，平均 62.17%；
-  2. **v1.5 DNLW-PReLU（令 $\beta\equiv1$）**：把 ReLU 跳连换成可学习 PReLU 跳连（$s$ 初值 0.5），平均 62.74%（4/4 数据集提升：+0.11 / +0.64 / +0.59 / +0.93pp）；
-  3. **v2 DNLW-PReLU+（最终）**：再加入可学习 SiLU 锐度 $\beta$，平均 62.84%；$\beta$ 主要带来 CIFAR10 +0.29pp、Flowers102 +0.18pp，而 CIFAR100 / Food101 为 -0.05 / -0.04pp（在波动范围内）。
+  2. **v1.5 DNLW-PReLU（令 β ≡ 1）**：把 ReLU 跳连换成可学习 PReLU 跳连（s 初值 0.5），平均 62.74%（4/4 数据集提升：+0.11 / +0.64 / +0.59 / +0.93pp）；
+  3. **v2 DNLW-PReLU+（最终）**：再加入可学习 SiLU 锐度 β，平均 62.84%；β 主要带来 CIFAR10 +0.29pp、Flowers102 +0.18pp，而 CIFAR100 / Food101 为 -0.05 / -0.04pp（在波动范围内）。
 - 代码命名：最终方案 `DNLWBetaPReLUSkip`，v1.5 为 `DNLWPlusPReLUSkip05`，v1 为 `DNLWPlusReLU`，均在 `src/novel_activations.py`；整网参数（CIFAR10 配置）21,289,802 → 21,327,882。
 
 ## 3. 版本演进与对照/消融实验
@@ -61,13 +61,13 @@ $$
 |---|---:|---:|---:|---:|---:|---|
 | DNLW-SiLU+（v1，3 seeds） | 84.77 | 56.52 | 57.15 | 50.23 | 62.17 | 固定 SiLU + ReLU 跳连 |
 | E1：纯 DNLW-SiLU，去掉跳连（3 seeds） | 84.77 | 54.65 | 46.37 | 49.45 | 58.81 | 跳连是细粒度任务关键（Flowers +10.78pp） |
-| E4：固定池权重 $w\equiv1$（3 seeds） | 84.69 | 56.57 | 56.75 | 50.20 | 62.05 | 可学习 $w$ 贡献有限 |
-| DNLW-PReLU（v1.5，$\beta\equiv1$，3 seeds） | 84.89 | **57.17** | 57.74 | **51.16** | 62.74 | PReLU 跳连，$s$ 初值 0.5 |
-| **DNLW-PReLU+（v2 最终，3 seeds）** | **85.18** | 57.11 | **57.93** | 51.13 | **62.84** | 加入可学习 $\beta$ |
+| E4：固定池权重 w ≡ 1（3 seeds） | 84.69 | 56.57 | 56.75 | 50.20 | 62.05 | 可学习 w 贡献有限 |
+| DNLW-PReLU（v1.5，β ≡ 1，3 seeds） | 84.89 | **57.17** | 57.74 | **51.16** | 62.74 | PReLU 跳连，s 初值 0.5 |
+| **DNLW-PReLU+（v2 最终，3 seeds）** | **85.18** | 57.11 | **57.93** | 51.13 | **62.84** | 加入可学习 β |
 
-> E5–E8（固定 $\gamma$、固定 $\alpha$、L1 分母、组内 8 通道归一化）为 seed42 单 seed 快速消融，详见 `docs/missing-experiments.md`；E2（仅 SiLU + ReLU 跳连、无归一化）、E3（GELU/Mish 基线）、E9（PReLU）等也在其中。v1.5 在 CIFAR100 / Food101 上略高于 v2（+0.05 / +0.04pp），说明 $\beta$ 并非全数据集普适增益。
+> E5–E8（固定 γ、固定 α、L1 分母、组内 8 通道归一化）为 seed42 单 seed 快速消融，详见 `docs/missing-experiments.md`；E2（仅 SiLU + ReLU 跳连、无归一化）、E3（GELU/Mish 基线）、E9（PReLU）等也在其中。v1.5 在 CIFAR100 / Food101 上略高于 v2（+0.05 / +0.04pp），说明 β 并非全数据集普适增益。
 
-**机制结论**：v1 的消融表明主要收益来自**全局通道 L2 除法归一化 + 跳连**，可学习 $w,\gamma,\alpha$ 的独立增益有限；v2 的进一步实验表明，把 ReLU 跳连升级为可学习 PReLU 跳连（负斜率）能稳定带来全数据集提升，而可学习 $\beta$ 锐度只带来小幅局部增益。Food101 上相对最强基线 Mish 的优势仅 +0.05pp，需在更长训练/更多 seeds 下复核。
+**机制结论**：v1 的消融表明主要收益来自**全局通道 L2 除法归一化 + 跳连**，可学习 w、γ、α 的独立增益有限；v2 的进一步实验表明，把 ReLU 跳连升级为可学习 PReLU 跳连（负斜率）能稳定带来全数据集提升，而可学习 β 锐度只带来小幅局部增益。Food101 上相对最强基线 Mish 的优势仅 +0.05pp，需在更长训练/更多 seeds 下复核。
 
 ## 4. 实验设置
 
@@ -90,7 +90,7 @@ $$
 
 - 仅 ResNet-34 从零训练；中短程设置（CIFAR 30 epoch、Flowers 50 epoch、Food101 15 epoch；Food101 64px / Flowers 128px）；未做 100–200 epoch、ImageNet/更多骨干、学习率搜索；3 seeds 统计有限。
 - **领先幅度不均**：Food101 相对 Mish 仅 +0.05pp（标准差内，近乎持平）、CIFAR10 相对 GELU +0.37pp；明显优势在 CIFAR100（+1.66pp vs PReLU）与 Flowers102（+3.32pp vs Mish）。
-- v2 的组件消融不完整：v1→v1.5（PReLU 跳连）与 v1.5→v2（$\beta$）为 3-seed，但 E5–E8 仅对 v1 做了 seed42 单 seed；v2 上 $\gamma,w,\alpha,\beta,s$ 的逐项 3-seed 消融尚未完成，学到的参数分布也需可视化。
+- v2 的组件消融不完整：v1→v1.5（PReLU 跳连）与 v1.5→v2（β）为 3-seed，但 E5–E8 仅对 v1 做了 seed42 单 seed；v2 上 γ、w、α、β、s 的逐项 3-seed 消融尚未完成，学到的参数分布也需可视化。
 - 训练耗时约 2.3–3.0 倍、参数 +0.179%（+38,080），部署需权衡。
 - 新激活带按通道参数（需要 `num_channels`），尚未接入旧脚本 `src/main_dataset_model.py` 的 `get_activation_fun()`；当前通过 `src/multidataset_bench.py` 使用。
 - `src/` 下早期探索脚本与 notebook 仅作历史留存，不参与本文档结论。
