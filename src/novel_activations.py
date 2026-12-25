@@ -1,14 +1,17 @@
 """Activation functions explored and adopted in this project.
 
-Final adopted activation: DNLW-PReLU+ (class ``DNLWBetaPReLUSkip``) --
-global divisive normalization over beta-sharpened SiLU plus a learnable
-PReLU skip.  See README.md and docs/new-activation-research.md.
+Final adopted activation: DNLW-PReLU++ (class ``DNRawEnergyLinearSkip``) --
+global divisive normalization over beta-sharpened SiLU whose energy pool also
+includes raw channel energy, plus a learnable PReLU skip and a learnable
+per-channel linear residual.  See README.md and docs/new-activation-research.md.
 
 Layout:
   * sections 1-12: high-dimensional / prior-driven exploratory candidates
   * sections 13-14: v1 DNLW-SiLU+ (DNLWPlusReLU) and its controls/ablations
-  * sections 15-18: v2 candidates (PReLU skip / beta sharpness); final model
-    is DNLWBetaPReLUSkip in section 17, v1.5 is DNLWPlusPReLUSkip05 in section 16
+  * sections 15-18: v2 candidates (PReLU skip / beta sharpness); v2 final is
+    DNLWBetaPReLUSkip (section 17), v1.5 is DNLWPlusPReLUSkip05 (section 16)
+  * sections 19-20: v3 candidates; final model DNRawEnergyLinearSkip
+    (section 20, alias DNLW-PReLU++)
 
 All modules operate on NCHW tensors (channel dim = 1) and can be dropped
 into standard CNN blocks in place of ReLU.
@@ -870,6 +873,212 @@ class DoubleDN(nn.Module):
 
 
 # ---------------------------------------------------------------------------
+# 19. Round-6 candidates: local spatial pooling, raw-energy pool, power norm,
+#     linear residual skip
+# ---------------------------------------------------------------------------
+def _inv_softplus(y: float) -> float:
+    return math.log(math.expm1(y))
+
+
+class DNLocalBetaPReLU(nn.Module):
+    """Global divisive normalisation whose energy is locally pooled in space.
+
+    e_k = mean_{3x3 neighborhood} phi_k^2   (replicate padding, per position)
+    d(x) = sqrt(eps + (1/C) * sum_j softplus(w_j) * e_j)
+    f_i(x) = gamma_i * phi_i(x) / d(x) + alpha_i * PReLU_{s_i}(x_i)
+    """
+
+    def __init__(self, num_channels: int, eps: float = 1e-5, pool: int = 3,
+                 init_slope: float = 0.5):
+        super().__init__()
+        self.eps = eps
+        self.pool = pool
+        self.raw_w = nn.Parameter(torch.full((1, num_channels, 1, 1), _inv_softplus(1.0)))
+        self.gamma = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.slope = nn.Parameter(torch.full((1, num_channels, 1, 1), init_slope))
+        self.beta = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        phi = x * torch.sigmoid(self.beta * x)
+        pad = self.pool // 2
+        p2 = F.pad(phi.pow(2), (pad, pad, pad, pad), mode="replicate")
+        pooled = F.avg_pool2d(p2, kernel_size=self.pool, stride=1)
+        w = F.softplus(self.raw_w)
+        denom = torch.sqrt((w * pooled).mean(dim=1, keepdim=True) + self.eps)
+        skip = torch.where(x >= 0, x, self.slope * x)
+        return self.gamma * phi / denom + self.alpha * skip
+
+
+class DNLocal5BetaPReLU(DNLocalBetaPReLU):
+    def __init__(self, num_channels: int, eps: float = 1e-5):
+        super().__init__(num_channels, eps=eps, pool=5)
+
+
+class DNRawEnergyPReLU(nn.Module):
+    """Divisive normalisation pooling both phi^2 and raw x^2 energies."""
+
+    def __init__(self, num_channels: int, eps: float = 1e-5, init_slope: float = 0.5,
+                 init_v: float = 0.25):
+        super().__init__()
+        self.eps = eps
+        self.raw_w = nn.Parameter(torch.full((1, num_channels, 1, 1), _inv_softplus(1.0)))
+        self.raw_v = nn.Parameter(torch.full((1, num_channels, 1, 1), _inv_softplus(init_v)))
+        self.gamma = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.slope = nn.Parameter(torch.full((1, num_channels, 1, 1), init_slope))
+        self.beta = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        phi = x * torch.sigmoid(self.beta * x)
+        w = F.softplus(self.raw_w)
+        v = F.softplus(self.raw_v)
+        energy = (w * phi.pow(2) + v * x.pow(2)).mean(dim=1, keepdim=True)
+        denom = torch.sqrt(energy + self.eps)
+        skip = torch.where(x >= 0, x, self.slope * x)
+        return self.gamma * phi / denom + self.alpha * skip
+
+
+class DNPowBetaPReLU(nn.Module):
+    """Divisive normalisation with non-square-root power p (default 0.25)."""
+
+    def __init__(self, num_channels: int, eps: float = 1e-5, power: float = 0.25,
+                 init_slope: float = 0.5):
+        super().__init__()
+        self.eps = eps
+        self.power = power
+        self.raw_w = nn.Parameter(torch.full((1, num_channels, 1, 1), _inv_softplus(1.0)))
+        self.gamma = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.slope = nn.Parameter(torch.full((1, num_channels, 1, 1), init_slope))
+        self.beta = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        phi = x * torch.sigmoid(self.beta * x)
+        w = F.softplus(self.raw_w)
+        energy = (w * phi.pow(2)).mean(dim=1, keepdim=True) + self.eps
+        denom = energy.pow(self.power)
+        skip = torch.where(x >= 0, x, self.slope * x)
+        return self.gamma * phi / denom + self.alpha * skip
+
+
+class DNPowLearnPReLU(DNPowBetaPReLU):
+    """Same as DNPowBetaPReLU but the power p is a learnable scalar in (0, 1)."""
+
+    def __init__(self, num_channels: int, eps: float = 1e-5, init_slope: float = 0.5):
+        super().__init__(num_channels, eps=eps, power=0.5, init_slope=init_slope)
+        self.raw_p = nn.Parameter(torch.zeros(1))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        phi = x * torch.sigmoid(self.beta * x)
+        w = F.softplus(self.raw_w)
+        energy = (w * phi.pow(2)).mean(dim=1, keepdim=True) + self.eps
+        denom = energy.pow(torch.sigmoid(self.raw_p))
+        skip = torch.where(x >= 0, x, self.slope * x)
+        return self.gamma * phi / denom + self.alpha * skip
+
+
+class DNLinearSkip(nn.Module):
+    """DNLW-PReLU+ plus a learnable per-channel linear residual rho_i * x_i."""
+
+    def __init__(self, num_channels: int, eps: float = 1e-5, init_slope: float = 0.5):
+        super().__init__()
+        self.eps = eps
+        self.raw_w = nn.Parameter(torch.full((1, num_channels, 1, 1), _inv_softplus(1.0)))
+        self.gamma = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.slope = nn.Parameter(torch.full((1, num_channels, 1, 1), init_slope))
+        self.beta = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.rho = nn.Parameter(torch.zeros(1, num_channels, 1, 1))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        phi = x * torch.sigmoid(self.beta * x)
+        w = F.softplus(self.raw_w)
+        denom = torch.sqrt((w * phi.pow(2)).mean(dim=1, keepdim=True) + self.eps)
+        skip = torch.where(x >= 0, x, self.slope * x)
+        return self.gamma * phi / denom + self.alpha * skip + self.rho * x
+
+
+# ---------------------------------------------------------------------------
+# 20. Round-7 refinements around raw-energy divisive normalisation
+# ---------------------------------------------------------------------------
+class DNRawEnergySplitSkip(nn.Module):
+    """Raw-energy DN + independent learnable positive/negative skip weights."""
+
+    def __init__(self, num_channels: int, eps: float = 1e-5, init_neg: float = 0.5,
+                 init_v: float = 0.25):
+        super().__init__()
+        self.eps = eps
+        self.raw_w = nn.Parameter(torch.full((1, num_channels, 1, 1), _inv_softplus(1.0)))
+        self.raw_v = nn.Parameter(torch.full((1, num_channels, 1, 1), _inv_softplus(init_v)))
+        self.gamma = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha_pos = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha_neg = nn.Parameter(torch.full((1, num_channels, 1, 1), init_neg))
+        self.beta = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        phi = x * torch.sigmoid(self.beta * x)
+        w = F.softplus(self.raw_w)
+        v = F.softplus(self.raw_v)
+        energy = (w * phi.pow(2) + v * x.pow(2)).mean(dim=1, keepdim=True)
+        denom = torch.sqrt(energy + self.eps)
+        return self.gamma * phi / denom + self.alpha_pos * F.relu(x) - self.alpha_neg * F.relu(-x)
+
+
+class DNRawEnergyLinearSkip(nn.Module):
+    """Raw-energy DN + PReLU skip + learnable linear residual rho_i * x_i."""
+
+    def __init__(self, num_channels: int, eps: float = 1e-5, init_slope: float = 0.5,
+                 init_v: float = 0.25):
+        super().__init__()
+        self.eps = eps
+        self.raw_w = nn.Parameter(torch.full((1, num_channels, 1, 1), _inv_softplus(1.0)))
+        self.raw_v = nn.Parameter(torch.full((1, num_channels, 1, 1), _inv_softplus(init_v)))
+        self.gamma = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.slope = nn.Parameter(torch.full((1, num_channels, 1, 1), init_slope))
+        self.beta = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.rho = nn.Parameter(torch.zeros(1, num_channels, 1, 1))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        phi = x * torch.sigmoid(self.beta * x)
+        w = F.softplus(self.raw_w)
+        v = F.softplus(self.raw_v)
+        energy = (w * phi.pow(2) + v * x.pow(2)).mean(dim=1, keepdim=True)
+        denom = torch.sqrt(energy + self.eps)
+        skip = torch.where(x >= 0, x, self.slope * x)
+        return self.gamma * phi / denom + self.alpha * skip + self.rho * x
+
+
+class DNRawEnergyV2(nn.Module):
+    """Raw-energy DN with denominator also including sqrt(mean x^2) scaling form:
+
+    energy = mean(w_j phi_j^2) * (1 + s) + v_j x_j^2 ... kept simple:
+    denominator^2 = eps + mean(w phi^2) + v * mean(x^2)  (global v scalar).
+    """
+
+    def __init__(self, num_channels: int, eps: float = 1e-5, init_slope: float = 0.5,
+                 init_v: float = 0.25):
+        super().__init__()
+        self.eps = eps
+        self.raw_w = nn.Parameter(torch.full((1, num_channels, 1, 1), _inv_softplus(1.0)))
+        self.raw_v = nn.Parameter(torch.tensor(_inv_softplus(init_v)))
+        self.gamma = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.alpha = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+        self.slope = nn.Parameter(torch.full((1, num_channels, 1, 1), init_slope))
+        self.beta = nn.Parameter(torch.ones(1, num_channels, 1, 1))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        phi = x * torch.sigmoid(self.beta * x)
+        w = F.softplus(self.raw_w)
+        v = F.softplus(self.raw_v)
+        energy = (w * phi.pow(2)).mean(dim=1, keepdim=True) + v * x.pow(2).mean(dim=1, keepdim=True)
+        denom = torch.sqrt(energy + self.eps)
+        skip = torch.where(x >= 0, x, self.slope * x)
+        return self.gamma * phi / denom + self.alpha * skip
+
+
+# ---------------------------------------------------------------------------
 # Factory
 # ---------------------------------------------------------------------------
 NOVEL_ACTIVATIONS = (
@@ -926,6 +1135,15 @@ NOVEL_ACTIVATIONS = (
     "DNLWBetaSplitSkip",
     "DNLWBetaPReLUMishGate",
     "DoubleDN",
+    "DNLocalBetaPReLU",
+    "DNLocal5BetaPReLU",
+    "DNRawEnergyPReLU",
+    "DNPowBetaPReLU",
+    "DNPowLearnPReLU",
+    "DNLinearSkip",
+    "DNRawEnergySplitSkip",
+    "DNRawEnergyLinearSkip",
+    "DNRawEnergyV2",
 )
 
 
@@ -1042,6 +1260,8 @@ def make_activation(name: str, num_channels: int | None = None) -> nn.Module:
         return DNLWPlusSplitSkip(num_channels)
     if key in ("dnlwbetapreluskip", "dnlwpreluplus", "dnlw-prelu+"):
         return DNLWBetaPReLUSkip(num_channels)
+    if key in ("dnrawenergylinearskip", "dnlwpreluplusplus", "dnlw-prelu++"):
+        return DNRawEnergyLinearSkip(num_channels)
     if key == "dnmixbasepreluskip":
         return DNMixBasePReLUSkip(num_channels)
     if key == "dnlwbetasplitskip":
@@ -1050,4 +1270,22 @@ def make_activation(name: str, num_channels: int | None = None) -> nn.Module:
         return DNLWBetaPReLUMishGate(num_channels)
     if key == "doubledn":
         return DoubleDN(num_channels)
+    if key == "dnlocalbetaprelu":
+        return DNLocalBetaPReLU(num_channels, pool=3)
+    if key == "dnlocal5betaprelu":
+        return DNLocal5BetaPReLU(num_channels)
+    if key == "dnrawenergyprelu":
+        return DNRawEnergyPReLU(num_channels)
+    if key == "dnpowbetaprelu":
+        return DNPowBetaPReLU(num_channels, power=0.25)
+    if key == "dnpowlearnprelu":
+        return DNPowLearnPReLU(num_channels)
+    if key == "dnlinearskip":
+        return DNLinearSkip(num_channels)
+    if key == "dnrawenergysplitskip":
+        return DNRawEnergySplitSkip(num_channels)
+    if key == "dnrawenergylinearskip":
+        return DNRawEnergyLinearSkip(num_channels)
+    if key == "dnrawenergyv2":
+        return DNRawEnergyV2(num_channels)
     raise ValueError(f"Unknown activation: {name}")

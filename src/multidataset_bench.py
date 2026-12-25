@@ -357,7 +357,7 @@ def run_one(dataset, act_name, seed, args):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--datasets", type=str, default="CIFAR10")
-    p.add_argument("--activations", type=str, default="relu,silu,DNLWBetaPReLUSkip")
+    p.add_argument("--activations", type=str, default="relu,silu,DNRawEnergyLinearSkip")
     p.add_argument("--seeds", type=str, default="42")
     p.add_argument("--epochs", type=int, default=None)
     p.add_argument("--batch_size", type=int, default=None)

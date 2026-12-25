@@ -106,6 +106,7 @@
 | GELU | x·Φ(x) | Hendrycks & Gimpel, 2016, arXiv:1606.08415 |
 | Mish | x·tanh(ln(1 + e^x)) | Misra, 2019, arXiv:1908.08681 |
 | PReLU | max(0, x) + α_i·min(0, x) | He et al., ICCV 2015, arXiv:1502.01852 |
-| DNLW-SiLU（v1 消融） | f_i(x) = γ_i·SiLU(x_i) / √(ε + (1/C)·∑_j w_j·SiLU(x_j)^2)，w = softplus(ũ) | 本项目（2026-12 上一版），见 `docs/new-activation-research.md` |
-| DNLW-SiLU+（上一版 v1） | f_i(x) = γ_i·SiLU(x_i) / √(ε + (1/C)·∑_j w_j·SiLU(x_j)^2) + α_i·ReLU(x_i) | 本项目（2026-12 上一版），四数据集 3-seed 平均 62.17% |
-| **DNLW-PReLU+**（最终方案） | f_i(x) = γ_i·φ_i(x) / √(ε + (1/C)·∑_j w_j·φ_j(x)^2) + α_i·(max(0, x_i) + s_i·min(0, x_i))，φ_i(x) = x_i·σ(β_i·x_i)，w_j = softplus(ũ_j) | 本项目提出（2026-12），四数据集 3-seed 受控平均 62.84%，4/4 数据集均值第一（ReLU 60.36%、SiLU 59.42%、GELU 60.72%、Mish 61.31%、PReLU 61.23%） |
+| DNLW-SiLU（v1 消融） | f_i(x) = γ_i·SiLU(x_i) / √(ε + (1/C)·∑_j w_j·SiLU(x_j)^2)，w = softplus(ũ) | 本项目（2026-12 旧版），见 `docs/new-activation-research.md` |
+| DNLW-SiLU+（v1） | f_i(x) = γ_i·SiLU(x_i) / √(ε + (1/C)·∑_j w_j·SiLU(x_j)^2) + α_i·ReLU(x_i) | 本项目（2026-12 旧版），四数据集 3-seed 平均 62.17% |
+| DNLW-PReLU+（v2） | f_i(x) = γ_i·φ_i(x) / √(ε + (1/C)·∑_j w_j·φ_j(x)^2) + α_i·(max(0, x_i) + s_i·min(0, x_i))，φ_i(x) = x_i·σ(β_i·x_i)，w_j = softplus(ũ_j) | 本项目（2026-12 上一版），四数据集 3-seed 平均 62.84% |
+| **DNLW-PReLU++**（最终方案 v3） | f_i(x) = γ_i·φ_i(x) / √(ε + (1/C)·∑_j [w_j·φ_j(x)^2 + v_j·x_j^2]) + α_i·(max(0, x_i) + s_i·min(0, x_i)) + ρ_i·x_i，φ_i(x) = x_i·σ(β_i·x_i)，w_j = softplus(ũ_j)，v_j = softplus(ṽ_j) | 本项目提出（2026-12），四数据集 3-seed 受控平均 63.12%，4/4 数据集均值第一（ReLU 60.36%、SiLU 59.42%、GELU 60.72%、Mish 61.31%、PReLU 61.23%） |
